@@ -297,6 +297,8 @@ The user account stays in this application. Extracted services receive `customer
 
 Identification and matching topics replace those in-process calls. The payment topics are the saga steps.
 
+Two extraction problems are recorded here and not decided yet. The saga consumers need to be partitioned by `document_id`, so one payment blocks only that document. Sign-up can no longer commit the user, the customer, and `open_wallet` in one database transaction. Creating the wallet needs its own retry.
+
 | Topic | Payload |
 | --- | --- |
 | `identification.requested` | `document_id`, `customer_id`, `file_ref` |
