@@ -12,6 +12,22 @@ module Ledger
       { amount_cents: wallet.balance_cents, currency: wallet.currency }
     end
 
+    def transactions(customer_id:)
+      wallet = Wallet.find_by(customer_id: customer_id)
+      return [] unless wallet
+
+      Transaction.where(wallet_id: wallet.id).order(occurred_on: :desc, created_at: :desc).map do |txn|
+        {
+          id: txn.id,
+          amount_cents: txn.amount_cents,
+          currency: txn.currency,
+          direction: txn.direction,
+          occurred_on: txn.occurred_on,
+          document_id: txn.document_id
+        }
+      end
+    end
+
     def record_transaction(customer_id:, amount_cents:, currency:, direction:, occurred_on:)
       wallet = Wallet.find_by!(customer_id: customer_id)
       return { status: "rejected" } unless wallet.currency == currency && amount_cents.to_i.positive?

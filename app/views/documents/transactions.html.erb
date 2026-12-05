@@ -1,0 +1,41 @@
+<section class="space-y-6">
+  <div>
+    <h1 class="text-3xl font-semibold">Transactions</h1>
+    <% if @balance %>
+      <p id="balance" class="mt-1 opacity-70">Wallet <%= format_cents(@balance[:amount_cents], @balance[:currency]) %></p>
+    <% end %>
+  </div>
+
+  <% if @transactions.empty? %>
+    <p id="transactions" class="opacity-70">No transactions yet.</p>
+  <% else %>
+    <div class="overflow-x-auto rounded-box border border-base-300 bg-base-100">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Direction</th>
+            <th class="text-right">Amount</th>
+            <th>Invoice</th>
+          </tr>
+        </thead>
+        <tbody id="transactions">
+          <% @transactions.each do |txn| %>
+            <tr>
+              <td><%= txn[:occurred_on].strftime("%-d %B %Y") %></td>
+              <td><span class="badge badge-ghost tag"><%= direction_label(txn[:direction]) %></span></td>
+              <td class="text-right font-medium"><%= format_cents(txn[:amount_cents], txn[:currency]) %></td>
+              <td>
+                <% if txn[:invoice] %>
+                  Matched to <%= link_to txn[:invoice].pdf.filename, document_path(txn[:invoice]), class: "link link-hover" %>
+                <% else %>
+                  <span class="opacity-70">No invoice</span>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% end %>
+</section>

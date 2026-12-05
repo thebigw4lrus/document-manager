@@ -7,6 +7,21 @@ class LedgerClientTest < ActiveSupport::TestCase
     @date = Date.new(2026, 4, 2)
   end
 
+  test "transactions lists every movement and the document it is linked to" do
+    inflow = record(5_000, "inflow")
+    outflow = record(5_000, "outflow")
+    document_id = SecureRandom.uuid
+    @ledger.link(customer_id: @customer.id, document_id: document_id, transaction_id: outflow, amount_cents: 5_000, currency: "EUR", direction: "outflow", invoice_date: @date)
+
+    rows = @ledger.transactions(customer_id: @customer.id)
+
+    assert_equal [ outflow, inflow ], rows.first(2).map { |row| row[:id] }
+    assert_equal document_id, rows.first[:document_id]
+    assert_nil rows.second[:document_id]
+    assert_nil rows.third[:document_id]
+    assert_equal [], @ledger.transactions(customer_id: SecureRandom.uuid)
+  end
+
   test "an inflow raises the balance by that many cents" do
     result = @ledger.record_transaction(customer_id: @customer.id, amount_cents: 10_000, currency: "EUR", direction: "inflow", occurred_on: @date)
 

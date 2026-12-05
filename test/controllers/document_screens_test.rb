@@ -38,9 +38,41 @@ class DocumentScreensTest < ActionDispatch::IntegrationTest
     assert_select "#balance", "Wallet €0.00"
     assert_select "#documents", text: /No transaction matched\. You can pay this supplier invoice\./
     assert_select "#documents", text: /€1,240\.00/
+    assert_select "#documents .tag", "To pay"
+    assert_select "h1", "Invoices"
+    assert_select "nav[aria-label=Sections] a[aria-current=page]", "Invoices"
+    assert_select "nav[aria-label=Sections] a", "Transactions"
+    assert_select "h1", text: "Transactions", count: 0
     assert_select "button", text: "Pay", count: 0
     assert_select "label.action[for=pdf]", "Upload invoice"
     assert_select "input#pdf[type=file]"
+  end
+
+  test "transactions name the invoice they matched" do
+    document = store_document(@customer, status: "matched", kind: "supplier_invoice", amount_cents: 15_000, currency: "EUR", invoice_date: Date.new(2026, 4, 2))
+    ledger = Ledger::Client.new
+    ledger.record_transaction(customer_id: @customer.id, amount_cents: 15_000, currency: "EUR", direction: "inflow", occurred_on: Date.new(2026, 3, 1))
+    outflow = ledger.record_transaction(customer_id: @customer.id, amount_cents: 15_000, currency: "EUR", direction: "outflow", occurred_on: Date.new(2026, 4, 2))
+    assert_equal "linked", ledger.link(
+      customer_id: @customer.id,
+      document_id: document.id,
+      transaction_id: outflow[:transaction_id],
+      amount_cents: 15_000,
+      currency: "EUR",
+      direction: "outflow",
+      invoice_date: Date.new(2026, 4, 2)
+    )[:status]
+
+    get transactions_path
+
+    assert_response :success
+    assert_select "h1", "Transactions"
+    assert_select "nav[aria-label=Sections] a[aria-current=page]", "Transactions"
+    assert_select "#transactions", text: /Matched to/
+    assert_select "#transactions a", "invoice.pdf"
+    assert_select "#transactions", text: /No invoice/
+    assert_select "#transactions .tag", text: "Out"
+    assert_select "#transactions .tag", text: "In"
   end
 
   test "each pipeline state is a sentence and pay is the only strong control when payable" do

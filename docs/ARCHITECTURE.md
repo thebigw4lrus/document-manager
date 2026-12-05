@@ -207,7 +207,7 @@ Kind correction is allowed from `matched`, `unmatched`, and `payable`. It clears
 
 The UI is server-rendered Rails with Hotwire. The browser talks only to Documents.
 
-The screens are sign-up, login, log off, the document list, and one document page. That page shows the file, the accepted facts, the match, and a single next action. Pay is shown only when the document is `payable`. Choosing a kind and choosing a transaction happen on this page.
+The screens are sign-up, login, log off, the document list, the transaction list, and one document page. Invoices and Transactions are sibling sections under Document Manager. The transaction list shows each movement and the invoice it matched. The document page shows the file, the accepted facts, the match, and a single next action. Pay is shown only when the document is `payable`. Choosing a kind and choosing a transaction happen on this page.
 
 When a job changes the pipeline state, the document page replaces that part in place. It does not poll Ledger or Payments. `pay` returns while the document is `paying`. The page updates again when the job sets `matched` or `payable`.
 

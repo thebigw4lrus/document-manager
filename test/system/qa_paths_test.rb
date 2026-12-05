@@ -139,9 +139,9 @@ class QaPathsTest < ApplicationSystemTestCase
     upload "09-cedar-labs.pdf"
     assert_sentence :payable
     assert_button "Pay"
-    assert_selector "#candidates li", count: 2
+    assert_selector "#candidates tr", count: 2
 
-    within(first("#candidates li")) { click_button "Link this transaction" }
+    within(first("#candidates tr")) { click_button "Link this transaction" }
     assert_sentence :matched
     assert_no_button "Pay"
     assert_no_selector "#candidates"
@@ -152,9 +152,9 @@ class QaPathsTest < ApplicationSystemTestCase
     upload "13-west-dock.pdf"
     assert_sentence :unmatched
     assert_no_button "Pay"
-    assert_selector "#candidates li", count: 2
+    assert_selector "#candidates tr", count: 2
 
-    within(first("#candidates li")) { click_button "Link this transaction" }
+    within(first("#candidates tr")) { click_button "Link this transaction" }
     assert_sentence :matched
     assert_no_button "Pay"
   end
@@ -182,7 +182,7 @@ class QaPathsTest < ApplicationSystemTestCase
     assert_sentence :closed
     assert_no_button "Use this kind"
     assert_no_button "Pay"
-    assert_no_button "Correct the kind"
+    assert_no_selector "summary", text: "Correct the kind"
   end
 
   test "a foreign currency invoice asks for a kind in the wallet currency" do
@@ -216,12 +216,12 @@ class QaPathsTest < ApplicationSystemTestCase
     Payments::Client.scripted_outcomes = %w[succeeded]
     upload "02-northwind-tools.pdf"
     assert_sentence :payable
-    assert_button "Correct the kind"
+    assert_selector "summary", text: "Correct the kind"
 
     pay
     assert_sentence :matched
     assert_no_button "Pay"
-    assert_no_button "Correct the kind"
+    assert_no_selector "summary", text: "Correct the kind"
     assert_wallet(Qa.wallet_cents - 24_000)
   end
 
@@ -234,7 +234,7 @@ class QaPathsTest < ApplicationSystemTestCase
     pay
     assert_sentence :payable
     assert_button "Pay"
-    assert_button "Correct the kind"
+    assert_selector "summary", text: "Correct the kind"
     assert_wallet
   end
 
@@ -284,6 +284,10 @@ class QaPathsTest < ApplicationSystemTestCase
     end
 
     def choose_kind(label:, amount:, date:, button:)
+      if button == "Correct the kind"
+        find("summary", text: "Correct the kind").click
+        button = "Save this kind"
+      end
       select label, from: "Kind"
       fill_in "Amount", with: amount
       execute_script("arguments[0].value = arguments[1]", find_field("Invoice date"), date)

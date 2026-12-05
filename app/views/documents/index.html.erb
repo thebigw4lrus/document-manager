@@ -1,29 +1,43 @@
-<section class="space-y-14">
-  <div class="space-y-3">
-    <h1 class="text-3xl tracking-tight">Invoices</h1>
-    <% if @balance %>
-      <p id="balance" class="text-muted">Wallet <%= format_cents(@balance[:amount_cents], @balance[:currency]) %></p>
+<section class="space-y-6">
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <h1 class="text-3xl font-semibold">Invoices</h1>
+      <% if @balance %>
+        <p id="balance" class="mt-1 opacity-70">Wallet <%= format_cents(@balance[:amount_cents], @balance[:currency]) %></p>
+      <% end %>
+    </div>
+
+    <%= form_with url: documents_path, multipart: true, data: { controller: "upload" } do |form| %>
+      <%= form.file_field :pdf, accept: "application/pdf,.pdf", id: "pdf", class: "sr-only", data: { upload_target: "input", action: "change->upload#submit" } %>
+      <%= form.label :pdf, "Upload invoice", class: "btn btn-primary action" %>
     <% end %>
   </div>
 
-  <%= form_with url: documents_path, multipart: true, class: "max-w-md", data: { controller: "upload" } do |form| %>
-    <%= form.file_field :pdf, accept: "application/pdf,.pdf", id: "pdf", class: "sr-only", data: { upload_target: "input", action: "change->upload#submit" } %>
-    <%= form.label :pdf, "Upload invoice", class: "action" %>
-  <% end %>
-
   <% if @documents.empty? %>
-    <p id="documents" class="text-muted">No invoices yet.</p>
+    <p id="documents" class="opacity-70">No invoices yet.</p>
   <% else %>
-    <ul id="documents" class="space-y-8">
-      <% @documents.each do |document| %>
-        <li class="space-y-2 border-t border-line pt-6">
-          <p><%= link_to(document.pdf.filename, document_path(document), class: "underline decoration-line underline-offset-4") %></p>
-          <p><%= pipeline_sentence(document) %></p>
-          <% if document.amount_cents %>
-            <p class="text-sm text-muted"><%= format_cents(document.amount_cents, document.currency) %></p>
+    <div class="overflow-x-auto rounded-box border border-base-300 bg-base-100">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>File</th>
+            <th>State</th>
+            <th class="text-right">Amount</th>
+          </tr>
+        </thead>
+        <tbody id="documents">
+          <% @documents.each do |document| %>
+            <tr>
+              <td>
+                <%= link_to document.pdf.filename, document_path(document), class: "link link-hover font-medium" %>
+                <p class="text-sm opacity-70"><%= pipeline_sentence(document) %></p>
+              </td>
+              <td><%= state_tag(document.status) %></td>
+              <td class="text-right font-medium"><%= format_cents(document.amount_cents, document.currency) %></td>
+            </tr>
           <% end %>
-        </li>
-      <% end %>
-    </ul>
+        </tbody>
+      </table>
+    </div>
   <% end %>
 </section>

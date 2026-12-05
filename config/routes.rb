@@ -2,6 +2,7 @@ Rails.application.routes.draw do
   resource :session
   resource :registration, only: %i[ new create ]
   resources :passwords, param: :token
+  get "transactions", to: "documents#transactions"
   resources :documents, only: %i[ index show create ] do
     member do
       post :kind

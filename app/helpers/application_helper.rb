@@ -31,4 +31,49 @@ module ApplicationHelper
     when "client_invoice" then "Client invoice"
     end
   end
+
+  def state_label(status)
+    {
+      "received" => "Waiting",
+      "identifying" => "Reading",
+      "needs_kind" => "Needs a kind",
+      "matching" => "Matching",
+      "matched" => "Matched",
+      "payable" => "To pay",
+      "unmatched" => "Unmatched",
+      "paying" => "Paying",
+      "closed" => "Closed"
+    }[status]
+  end
+
+  def state_tag(status)
+    tag.span(state_label(status), class: state_tag_class(status))
+  end
+
+  def direction_label(direction)
+    direction == "inflow" ? "In" : "Out"
+  end
+
+  def section_link_options(section)
+    if section_current?(section)
+      { class: "active font-semibold", aria: { current: "page" } }
+    else
+      { class: "" }
+    end
+  end
+
+  private
+    def section_current?(section)
+      on_invoices = controller_name == "documents" && action_name != "transactions"
+      section == (on_invoices ? :invoices : :transactions)
+    end
+
+    def state_tag_class(status)
+      case status
+      when "payable" then "badge badge-outline badge-primary tag"
+      when "matched" then "badge badge-primary tag"
+      when "identifying", "matching", "paying" then "badge badge-neutral tag"
+      else "badge badge-ghost tag"
+      end
+    end
 end

@@ -6,6 +6,11 @@ class DocumentsController < ApplicationController
     @balance = balance_for(current_customer)
   end
 
+  def transactions
+    @balance = balance_for(current_customer)
+    @transactions = transactions_for(current_customer)
+  end
+
   def show
     @balance = balance_for(current_customer)
     @candidates = Documents::Pipeline.new.candidates_for(@document)
@@ -73,6 +78,14 @@ class DocumentsController < ApplicationController
       return unless customer
 
       Ledger::Client.new.balance(customer_id: customer.id)
+    end
+
+    def transactions_for(customer)
+      return [] unless customer
+
+      rows = Ledger::Client.new.transactions(customer_id: customer.id)
+      invoices = Documents::Document.where(id: rows.filter_map { |row| row[:document_id] }).index_by(&:id)
+      rows.map { |row| row.merge(invoice: invoices[row[:document_id]]) }
     end
 
     def cents_from(value)

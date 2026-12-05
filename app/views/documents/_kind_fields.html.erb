@@ -1,13 +1,13 @@
-<div>
-  <%= form.label :kind, "Kind", class: "text-sm" %>
-  <%= form.select :kind, [ [ "Supplier invoice", "supplier_invoice" ], [ "Client invoice", "client_invoice" ] ], { selected: document.kind }, class: "field" %>
+<div class="form-control">
+  <%= form.label :kind, "Kind", class: "label" %>
+  <%= form.select :kind, [ [ "Supplier invoice", "supplier_invoice" ], [ "Client invoice", "client_invoice" ] ], { selected: document.kind }, class: "select select-bordered w-full field" %>
 </div>
-<div>
-  <%= form.label :amount, "Amount", class: "text-sm" %>
-  <%= form.text_field :amount, value: cents_to_amount(document.amount_cents), inputmode: "decimal", class: "field" %>
+<div class="form-control">
+  <%= form.label :amount, "Amount", class: "label" %>
+  <%= form.text_field :amount, value: cents_to_amount(document.amount_cents), inputmode: "decimal", class: "input input-bordered w-full field" %>
 </div>
 <%= form.hidden_field :currency, value: document.currency.presence || "EUR" %>
-<div>
-  <%= form.label :invoice_date, "Invoice date", class: "text-sm" %>
-  <%= form.date_field :invoice_date, value: document.invoice_date, class: "field" %>
+<div class="form-control">
+  <%= form.label :invoice_date, "Invoice date", class: "label" %>
+  <%= form.date_field :invoice_date, value: document.invoice_date, class: "input input-bordered w-full field" %>
 </div>

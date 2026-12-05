@@ -5,62 +5,78 @@
    elsif document.unmatched? && candidates.any?
      :link
    end %>
+<% correction = document.payable? || document.unmatched? || (document.matched? && !document.payment_succeeded?) %>
 
-<article id="<%= dom_id(document) %>" class="rise space-y-10">
-  <p id="pipeline_state" class="max-w-xl text-2xl leading-snug"><%= pipeline_sentence(document) %></p>
+<article id="<%= dom_id(document) %>" class="card rise border border-base-300 bg-base-100 shadow-sm">
+  <div class="card-body gap-6">
+    <header class="space-y-3">
+      <%= state_tag(document.status) %>
+      <p id="pipeline_state" class="max-w-2xl text-2xl font-semibold leading-snug"><%= pipeline_sentence(document) %></p>
+    </header>
 
-  <dl class="space-y-3 text-sm">
-    <% if document.amount_cents %>
-      <div class="flex justify-between gap-6">
-        <dt class="text-muted">Amount</dt>
-        <dd id="amount"><%= format_cents(document.amount_cents, document.currency) %></dd>
+    <% if document.amount_cents || document.kind || document.invoice_date %>
+      <div class="stats stats-vertical bg-base-200 sm:stats-horizontal w-full">
+        <% if document.amount_cents %>
+          <div class="stat">
+            <div class="stat-title">Amount</div>
+            <div id="amount" class="stat-value text-2xl"><%= format_cents(document.amount_cents, document.currency) %></div>
+          </div>
+        <% end %>
+        <% if document.kind %>
+          <div class="stat">
+            <div class="stat-title">Kind</div>
+            <div id="kind" class="stat-value text-2xl"><%= kind_label(document.kind) %></div>
+          </div>
+        <% end %>
+        <% if document.invoice_date %>
+          <div class="stat">
+            <div class="stat-title">Invoice date</div>
+            <div id="invoice_date" class="stat-value text-2xl"><%= document.invoice_date.strftime("%-d %B %Y") %></div>
+          </div>
+        <% end %>
       </div>
     <% end %>
-    <% if document.kind %>
-      <div class="flex justify-between gap-6">
-        <dt class="text-muted">Kind</dt>
-        <dd id="kind"><%= kind_label(document.kind) %></dd>
-      </div>
-    <% end %>
-    <% if document.invoice_date %>
-      <div class="flex justify-between gap-6">
-        <dt class="text-muted">Invoice date</dt>
-        <dd id="invoice_date"><%= document.invoice_date.strftime("%-d %B %Y") %></dd>
-      </div>
-    <% end %>
-  </dl>
 
-  <% if document.pdf.attached? %>
-    <p><%= link_to "Open PDF", file_document_path(document), class: "quiet" %></p>
-  <% end %>
-
-  <% if document.needs_kind? %>
-    <%= form_with url: kind_document_path(document), class: "max-w-md space-y-5" do |form| %>
-      <%= render "documents/kind_fields", form: form, document: document %>
-      <%= form.submit "Use this kind", class: "action" %>
+    <% if document.pdf.attached? %>
+      <p><%= link_to "Open PDF", file_document_path(document), class: "link link-hover" %></p>
     <% end %>
-    <%= button_to "This is not an invoice", close_file_document_path(document), class: "quiet", form_class: "inline" %>
-  <% end %>
 
-  <% if document.payable? || document.unmatched? || (document.matched? && !document.payment_succeeded?) %>
-    <%= form_with url: kind_document_path(document), class: "max-w-md space-y-5" do |form| %>
-      <%= render "documents/kind_fields", form: form, document: document %>
-      <%= form.submit "Correct the kind", class: "quiet" %>
-    <% end %>
-  <% end %>
-
-  <% if (document.payable? || document.unmatched?) && candidates.any? %>
-    <ul id="candidates" class="space-y-4">
-      <% candidates.each do |candidate| %>
-        <li class="flex items-center justify-between gap-6 border-t border-line pt-4">
-          <span><%= format_cents(candidate[:amount_cents], candidate[:currency]) %></span>
-          <%= button_to "Link this transaction", match_document_path(document), params: { transaction_id: candidate[:id] }, class: (next_action == :link ? "action" : "quiet"), form_class: "inline" %>
-        </li>
+    <% if document.needs_kind? %>
+      <%= form_with url: kind_document_path(document), class: "max-w-md space-y-4" do |form| %>
+        <%= render "documents/kind_fields", form: form, document: document %>
+        <%= form.submit "Use this kind", class: "btn btn-primary action" %>
       <% end %>
-    </ul>
-  <% end %>
+      <%= button_to "This is not an invoice", close_file_document_path(document), class: "btn btn-ghost btn-sm", form_class: "inline" %>
+    <% elsif next_action == :pay %>
+      <%= button_to "Pay", pay_document_path(document), params: { idempotency_key: SecureRandom.uuid }, class: "btn btn-primary action", form_class: "inline" %>
+    <% end %>
 
-  <% if document.payable? %>
-    <%= button_to "Pay", pay_document_path(document), params: { idempotency_key: SecureRandom.uuid }, class: "action", form_class: "inline" %>
-  <% end %>
+    <% if (document.payable? || document.unmatched?) && candidates.any? %>
+      <div class="overflow-x-auto">
+        <table class="table">
+          <tbody id="candidates">
+            <% candidates.each_with_index do |candidate, index| %>
+              <tr>
+                <td><%= format_cents(candidate[:amount_cents], candidate[:currency]) %></td>
+                <td><%= candidate[:occurred_on].strftime("%-d %B %Y") %></td>
+                <td class="text-right">
+                  <%= button_to "Link this transaction", match_document_path(document), params: { transaction_id: candidate[:id] }, class: (next_action == :link && index.zero? ? "btn btn-primary action" : "btn btn-ghost btn-sm"), form_class: "inline" %>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% end %>
+
+    <% if correction %>
+      <details class="max-w-md">
+        <summary class="link link-hover quiet">Correct the kind</summary>
+        <%= form_with url: kind_document_path(document), class: "mt-4 space-y-4" do |form| %>
+          <%= render "documents/kind_fields", form: form, document: document %>
+          <%= form.submit "Save this kind", class: "btn btn-ghost" %>
+        <% end %>
+      </details>
+    <% end %>
+  </div>
 </article>
