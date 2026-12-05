@@ -17,14 +17,7 @@ module Ledger
       return [] unless wallet
 
       Transaction.where(wallet_id: wallet.id).order(occurred_on: :desc, created_at: :desc).map do |txn|
-        {
-          id: txn.id,
-          amount_cents: txn.amount_cents,
-          currency: txn.currency,
-          direction: txn.direction,
-          occurred_on: txn.occurred_on,
-          document_id: txn.document_id
-        }
+        transaction_row(txn).merge(document_id: txn.document_id)
       end
     end
 
@@ -67,9 +60,7 @@ module Ledger
 
     def candidates(customer_id:, amount_cents:, currency:, direction:, invoice_date:)
       wallet = Wallet.find_by!(customer_id: customer_id)
-      candidates_scope(wallet, amount_cents, currency, direction, invoice_date).map do |txn|
-        { id: txn.id, amount_cents: txn.amount_cents, currency: txn.currency, direction: txn.direction, occurred_on: txn.occurred_on }
-      end
+      candidates_scope(wallet, amount_cents, currency, direction, invoice_date).map { |txn| transaction_row(txn) }
     end
 
     def link(customer_id:, document_id:, transaction_id:, amount_cents:, currency:, direction:, invoice_date:)
@@ -77,8 +68,7 @@ module Ledger
       linked = false
       Transaction.transaction do
         txn = Transaction.lock.find_by(id: transaction_id, wallet_id: wallet.id)
-        fits = txn && txn.document_id.nil? && txn.amount_cents == amount_cents && txn.currency == currency && txn.direction == direction && txn.occurred_on == invoice_date
-        if fits
+        if txn&.fits_invoice?(amount_cents: amount_cents, currency: currency, direction: direction, occurred_on: invoice_date)
           txn.update!(document_id: document_id)
           linked = true
         end
@@ -164,6 +154,16 @@ module Ledger
     end
 
     private
+      def transaction_row(txn)
+        {
+          id: txn.id,
+          amount_cents: txn.amount_cents,
+          currency: txn.currency,
+          direction: txn.direction,
+          occurred_on: txn.occurred_on
+        }
+      end
+
       def candidates_scope(wallet, amount_cents, currency, direction, invoice_date)
         Transaction.unlinked.where(wallet_id: wallet.id, amount_cents: amount_cents, currency: currency, direction: direction, occurred_on: invoice_date).order(:id)
       end

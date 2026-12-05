@@ -39,6 +39,10 @@ module Documents
       matched? && payment_id.present?
     end
 
+    def matched_to!(transaction_id)
+      update!(status: "matched", match_transaction_id: transaction_id, wallet_short: false)
+    end
+
     private
       def acceptable_pdf
         errors.add(:pdf, "is required") and return unless pdf.attached?
