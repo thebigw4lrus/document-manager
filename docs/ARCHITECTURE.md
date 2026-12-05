@@ -218,6 +218,8 @@ One fit is linked and returned. The documents context does not ask the freelance
 
 Several fits return no automatic match. The freelancer may choose one of those transactions. `link` checks the same fields again and rejects any other transaction.
 
+A unique constraint lets a transaction hold at most one `document_id`. `match` and `link` lock each candidate row with `SELECT … FOR UPDATE`, in id order, and check the rules again. The first commit keeps the link. A caller that finds the row already linked returns no match, and that invoice stays `payable` or `unmatched`.
+
 No fit leaves a supplier invoice `payable` and a client invoice `unmatched`.
 
 ## Payment consistency
