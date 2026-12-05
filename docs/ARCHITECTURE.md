@@ -213,7 +213,7 @@ When a job changes the pipeline state, the document page replaces that part in p
 
 The interface should feel modern and fluent:
 
-- One typeface, one accent color, and enough space that the next action is the only strong control.
+- One typeface, one accent color, and enough space that the next action is the only strong control. The layout uses daisyUI. Figtree stays the typeface, and the accent is daisyUI's primary color.
 - A state change updates the place it happened. Upload, identification, and payment do not reload the whole application. Motion is short and only marks that change. Reduced motion keeps the change and drops the animation.
 - The pipeline state is a sentence. Color does not carry the meaning alone. Amounts are shown with `Money#format`.
 
