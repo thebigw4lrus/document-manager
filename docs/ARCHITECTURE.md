@@ -23,7 +23,7 @@ flowchart LR
 | Ledger | `ledger` | Wallet, transactions, automatic and manual matching, debit, outflow, and refund |
 | Payments | `payments` | Sending the invoice amount and returning succeeded or failed |
 
-Jobs run on Solid Queue, in PostgreSQL. They advance the pipeline and resume a payment left in `paying`.
+Jobs run on Solid Queue, in PostgreSQL. They advance the pipeline and run the payment sequence for a document in `paying`.
 
 ## Authentication
 
@@ -59,10 +59,10 @@ try_match(document_id, transaction_id) ->
   linked, or rejected
 
 pay(document_id, idempotency_key) ->
-  refused, succeeded, or refunded
+  paying, or rejected
 ```
 
-`submit` calls the rate limiter, stores one PDF, and enqueues identification. `pay` runs the [payment sequence](#payment-sequence).
+`submit` calls the rate limiter, stores one PDF, and enqueues identification. `pay` accepts the attempt and enqueues the [payment sequence](#payment-sequence). It returns `paying`.
 
 ### PDF storage
 
@@ -233,22 +233,24 @@ A second `settle` or `refund` for the same `payment_id` returns the original res
 
 ## Payment sequence
 
-Documents runs these calls in process. While the document is `paying`, it stores the idempotency key, the `payment_id`, and the `send` attempt. Ledger and Payments do not continue the sequence.
+`pay` stores the idempotency key and sets the document to `paying` in one database transaction, and enqueues one job in that transaction. The request returns while the document is `paying`. The same key during `paying` returns `paying` and does not enqueue another job. If that transaction does not commit, the invoice stays `payable` and nothing is reserved.
+
+The job runs the calls below. It stores the `payment_id` and the `send` attempt on the document. Ledger and Payments do not continue the sequence. The screen shows `paying` until the job sets `matched` or `payable`.
 
 1. `Ledger#debit`. `refused` leaves the invoice `payable` and stops. Nothing is reserved.
 2. `Payments#send` for the stored attempt.
-3. `succeeded` calls `Ledger#settle`. The outflow uses the payment date. Its link to the document is kept even when that date differs from the invoice date. Documents sets `matched`.
+3. `succeeded` calls `Ledger#settle`. The outflow uses the payment date. Its link to the document is kept even when that date differs from the invoice date. The job sets `matched`.
 4. `failed` follows [Payment failure](#payment-failure).
 
 ## Payment failure
 
-Documents recovers a failed payment. Payments only returns `failed`. The ledger writes only when Documents calls `refund`.
+The same job recovers a failed payment. Payments only returns `failed`. The ledger writes only when the job calls `refund`.
 
-`failed` writes nothing in the ledger. The payment stays `debited`, and the reserved cents stay out of `balance_cents`. Documents records that attempt and calls `send` for the next one, up to 3.
+`failed` writes nothing in the ledger. The payment stays `debited`, and the reserved cents stay out of `balance_cents`. The job records that attempt and calls `send` for the next one, up to 3.
 
-When attempt 3 has returned `failed`, Documents calls `Ledger#refund`. That transaction writes a credit for the same cents and marks the payment `refunded`. The credit cancels the debit, so `balance_cents` is the balance from before the attempt. No outflow is written. Documents sets `payable` only after `refund` commits. A new payment uses a new idempotency key and starts again at `debit`.
+When attempt 3 has returned `failed`, the job calls `Ledger#refund`. That transaction writes a credit for the same cents and marks the payment `refunded`. The credit cancels the debit, so `balance_cents` is the balance from before the attempt. No outflow is written. The job sets `payable` only after `refund` commits. A new payment uses a new idempotency key and starts again at `debit`.
 
-If Documents stops while the document is still `paying`, its recovery job reads the stored key, `payment_id`, and attempt and continues the same path:
+If the job stops while the document is still `paying`, the next run reads the stored key, `payment_id`, and attempt and continues the same path:
 
 | Stored state | Next call |
 | --- | --- |
