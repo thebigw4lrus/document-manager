@@ -18,6 +18,7 @@ class ContextBoundaryTest < ActiveSupport::TestCase
         File.readlines(path).each_with_index do |line, index|
           next if line.strip.start_with?("#")
           offenses << "#{path}:#{index + 1}: #{line.strip}" if line.match?(pattern)
+          offenses << "#{path}:#{index + 1}: record_transaction" if line.include?("record_transaction") && directory != "app/contexts/ledger"
         end
       end
     end

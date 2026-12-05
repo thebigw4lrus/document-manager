@@ -29,7 +29,9 @@ class PipelineTest < ActiveSupport::TestCase
     assert_equal "inflow", document.direction
   end
 
-  test "pay accepts and the stub sequence returns the invoice to payable" do
+  test "pay accepts and three failed sends return the invoice to payable" do
+    Ledger::Client.new.record_transaction(customer_id: @customer.id, amount_cents: 12_400, currency: "EUR", direction: "inflow", occurred_on: Date.new(2026, 1, 1))
+    Payments::Client.scripted_outcomes = %w[failed failed failed]
     document = store_document(@customer, status: "payable", kind: "supplier_invoice", amount_cents: 12_400, currency: "EUR", invoice_date: Date.new(2026, 4, 2))
     result = Documents::Pipeline.new.pay(document, idempotency_key: "pay-1")
 
