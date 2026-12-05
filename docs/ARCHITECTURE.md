@@ -222,7 +222,7 @@ One fit is linked and returned. The documents context does not ask the freelance
 
 Several fits return no automatic match. The freelancer may choose one of those transactions. `link` checks the same fields again and rejects any other transaction.
 
-A unique constraint lets a transaction hold at most one `document_id`. `match` and `link` lock each candidate row with `SELECT … FOR UPDATE`, in id order, and check the rules again. The first commit keeps the link. A caller that finds the row already linked returns no match, and that invoice stays `payable` or `unmatched`.
+A unique constraint lets a transaction hold at most one `document_id`. Unlinked transactions are indexed by wallet, date, direction, currency, and `amount_cents`. `match` reads only that slice. A linked transaction leaves the index. `match` and `link` lock each candidate row with `SELECT … FOR UPDATE`, in id order, and check the rules again. The first commit keeps the link. A caller that finds the row already linked returns no match, and that invoice stays `payable` or `unmatched`.
 
 No fit leaves a supplier invoice `payable` and a client invoice `unmatched`.
 
@@ -232,7 +232,7 @@ Money moves only inside the ledger. Documents never writes a balance. Each of `d
 
 After every commit, for that customer:
 
-- `balance_cents` equals the sum of the wallet's ledger entries.
+- `balance_cents` equals the sum of the wallet's ledger entries. Under the wallet lock, a new entry sets `balance_cents` to its current value plus that entry. The write does not add up past entries.
 - `balance_cents` is at least 0. The database check rejects a commit that would break this.
 - An idempotency key has produced at most one debit. The same key returns the original result.
 - The document has at most one payment in `debited`.
