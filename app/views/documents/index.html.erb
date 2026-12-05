@@ -6,10 +6,9 @@
     <% end %>
   </div>
 
-  <%= form_with url: documents_path, multipart: true, class: "max-w-md space-y-5" do |form| %>
-    <%= form.label :pdf, "Invoice PDF", class: "text-sm" %>
-    <%= form.file_field :pdf, accept: "application/pdf", id: "pdf", class: "mt-2 block text-sm" %>
-    <%= form.submit "Upload invoice", class: "action" %>
+  <%= form_with url: documents_path, multipart: true, class: "max-w-md", data: { controller: "upload" } do |form| %>
+    <%= form.file_field :pdf, accept: "application/pdf,.pdf", id: "pdf", class: "sr-only", data: { upload_target: "input", action: "change->upload#submit" } %>
+    <%= form.label :pdf, "Upload invoice", class: "action" %>
   <% end %>
 
   <% if @documents.empty? %>

@@ -15,8 +15,7 @@ class InvoicePageTest < ApplicationSystemTestCase
     Ledger::Client.new.record_transaction(customer_id: customer.id, amount_cents: 15_000, currency: "EUR", direction: "inflow", occurred_on: Date.new(2026, 3, 1))
     Payments::Client.scripted_outcomes = %w[succeeded]
 
-    attach_file "Invoice PDF", supplier_pdf
-    click_button "Upload invoice"
+    attach_file "Upload invoice", supplier_pdf
     assert_text "Reading the invoice."
     wait_for_stream
     perform_enqueued_jobs

@@ -75,8 +75,7 @@ class VerificationTest < ApplicationSystemTestCase
     clear_enqueued_jobs
 
     visit documents_path
-    attach_file "Invoice PDF", supplier_pdf
-    click_button "Upload invoice"
+    attach_file "Upload invoice", supplier_pdf
 
     assert_text "The hourly upload allowance is used until"
     assert_equal 10, Documents::Document.where(customer_id: customer.id).count
@@ -90,8 +89,7 @@ class VerificationTest < ApplicationSystemTestCase
     ActiveJob::Base.queue_adapter = previous
 
     visit documents_path
-    attach_file "Invoice PDF", supplier_pdf
-    click_button "Upload invoice"
+    attach_file "Upload invoice", supplier_pdf
 
     assert_text "Intake is busy. Nothing was stored."
     assert_equal 0, Documents::Document.where(customer_id: customer.id).count
@@ -118,8 +116,7 @@ class VerificationTest < ApplicationSystemTestCase
     end
 
     def upload_supplier_invoice
-      attach_file "Invoice PDF", supplier_pdf
-      click_button "Upload invoice"
+      attach_file "Upload invoice", supplier_pdf
     end
 
     def supplier_pdf

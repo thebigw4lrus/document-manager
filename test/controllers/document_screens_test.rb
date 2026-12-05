@@ -39,7 +39,8 @@ class DocumentScreensTest < ActionDispatch::IntegrationTest
     assert_select "#documents", text: /No transaction matched\. You can pay this supplier invoice\./
     assert_select "#documents", text: /€1,240\.00/
     assert_select "button", text: "Pay", count: 0
-    assert_select "input.action", count: 1
+    assert_select "label.action[for=pdf]", "Upload invoice"
+    assert_select "input#pdf[type=file]"
   end
 
   test "each pipeline state is a sentence and pay is the only strong control when payable" do
