@@ -2,11 +2,16 @@
 # and seeing results in the browser, you must do so from the web console (running inside the dev process),
 # not a terminal started via bin/rails console! Add "console" to any action or any ERB template view
 # to make the web console appear.
+# Jobs run in another process. Async cable cannot leave the web process, so development
+# publishes page updates through Solid Cable on this same database.
 development:
-  adapter: async
+  adapter: solid_cable
+  polling_interval: 0.1.seconds
+  message_retention: 1.day
 
+# The system test runs the job and the browser in one process.
 test:
-  adapter: test
+  adapter: async
 
 production:
   adapter: solid_cable

@@ -1,3 +1,4 @@
 <p class="mb-10"><%= link_to "All invoices", documents_path, class: "quiet" %></p>
 
+<%= turbo_stream_from @document %>
 <%= render "document", document: @document, candidates: @candidates %>
