@@ -1,4 +1,6 @@
 class DocumentsController < ApplicationController
+  include ActiveStorage::SetCurrent
+
   before_action :set_document, only: %i[ show kind close_file match pay file ]
 
   def index

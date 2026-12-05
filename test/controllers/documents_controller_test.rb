@@ -14,4 +14,13 @@ class DocumentsControllerTest < ActionDispatch::IntegrationTest
     follow_redirect!
     assert_response :success
   end
+
+  test "open pdf redirects to the stored file" do
+    document = store_document(@customer, status: "payable", kind: "supplier_invoice", amount_cents: 100, currency: "EUR", invoice_date: Date.new(2026, 4, 2))
+
+    get file_document_path(document)
+
+    assert_response :redirect
+    assert_match %r{/rails/active_storage/}, response.location
+  end
 end
