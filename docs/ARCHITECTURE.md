@@ -71,7 +71,7 @@ pay(document_id, idempotency_key) ->
   paying, or rejected
 ```
 
-`submit` calls the rate limiter, stores one PDF, and enqueues a job on `identification`. `pay` accepts the attempt and enqueues the [payment sequence](#payment-sequence) on `payments`. It returns `paying`.
+`submit` checks [intake limits](#intake-limits), stores one PDF, and enqueues a job on `identification`. `pay` accepts the attempt and enqueues the [payment sequence](#payment-sequence) on `payments`. It returns `paying`.
 
 ### PDF storage
 
@@ -87,9 +87,13 @@ The production app uses an AWS task role. The browser receives a short-lived sig
 
 `file_ref` is the object key. Identification reads the file through Active Storage.
 
-### Intake rate limiter
+### Intake limits
 
-The limiter is a port inside this context, keyed by `customer_id`. A second account gets its own allowance.
+`submit` checks the identification queue, then the customer allowance. Both checks finish before the PDF is stored.
+
+The queue check locks one capacity row and counts waiting jobs on `identification`, in that same database transaction. The maximum is twice the number of identification workers. At that maximum the request is refused, nothing is stored, and nothing is enqueued. The screen says intake is busy. The customer's hourly allowance is not spent. The `payments` queue is not counted. Two uploads cannot both take the last free place.
+
+The customer allowance is a port inside this context, keyed by `customer_id`. A second account gets its own allowance.
 
 ```text
 allow(customer_id) ->
