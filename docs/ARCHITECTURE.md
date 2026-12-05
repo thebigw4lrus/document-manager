@@ -4,7 +4,7 @@ This document turns [the requirements](requirements/README.md) into a buildable 
 
 ## Bounded contexts
 
-Four bounded contexts. Each has one public client. A test fails if another context references its internal models. A link across contexts is a UUID, not a foreign key. Documents is the only context that calls the others.
+Five bounded contexts. Each has one public client. A test fails if another context references its internal models. A link across contexts is a UUID, not a foreign key. Documents calls Identification and Ledger. Ledger calls Payments. No other calls cross a boundary.
 
 ```mermaid
 flowchart LR
@@ -12,6 +12,7 @@ flowchart LR
   Accounts --> Documents
   Documents --> Identification
   Documents --> Ledger
+  Ledger --> Payments
 ```
 
 | Bounded context | Schema | Inside the boundary |
@@ -19,7 +20,8 @@ flowchart LR
 | Accounts | `public` | User, session, customer, sign up, login, log off |
 | Documents | `documents` | Intake, rate limit, PDF, accepted invoice facts, pipeline state |
 | Identification | `identification` | Reading the PDF, the extractor result: kind, amount, currency, invoice date |
-| Ledger | `ledger` | Wallet, transactions, automatic and manual matching, payment settlement |
+| Ledger | `ledger` | Wallet, transactions, automatic and manual matching, settlement of a payment |
+| Payments | `payments` | Sending the invoice amount and returning succeeded or failed |
 
 Jobs run on Solid Queue, in PostgreSQL. They advance the pipeline and recover payments.
 
@@ -129,13 +131,18 @@ open_wallet(customer_id) ->
   wallet id
 ```
 
-The wallet is one row per customer, with one currency. A transaction belongs to that wallet.
+The wallet is one row per customer, with one currency. A transaction belongs to that wallet. Ledger entries are append-only. Payment attempts follow [Payment consistency](#payment-consistency).
 
-Ledger entries are append-only. The balance moves in the same database transaction as the entry that explains it. `balance_cents >= 0` is a check constraint. A debit locks the wallet row with `SELECT … FOR UPDATE`.
+## Payments
 
-### Payment provider
+Sends the invoice amount. It never reads or changes the wallet.
 
-A port implemented by a mock. The mock returns success or failure at random. Only the ledger payment flow calls it.
+```text
+send(payment_id, amount_cents, currency) ->
+  succeeded or failed
+```
+
+Version 1 is a mock that returns either result at random.
 
 ## Money
 
@@ -198,21 +205,50 @@ Several fits return no automatic match. The freelancer may choose one of those t
 
 No fit leaves a supplier invoice `payable` and a client invoice `unmatched`.
 
+## Payment consistency
+
+Money moves only inside the ledger. Each move is one PostgreSQL transaction on the locked wallet row (`SELECT … FOR UPDATE`).
+
+After every commit, for that customer:
+
+- `balance_cents` equals the sum of the wallet's ledger entries.
+- `balance_cents` is at least 0. The database check rejects a commit that would break this.
+- An idempotency key has produced at most one debit. The same key returns the original result.
+- The document has at most one payment in `debited`.
+
+`pay` commits one of these outcomes:
+
+| Outcome | Written in that transaction |
+| --- | --- |
+| `refused` | Nothing. The balance is below the invoice amount. The invoice stays `payable`. |
+| `debited` | A debit for the invoice cents, and the payment row. |
+| `succeeded` | The outflow transaction, the link to the document, and the payment marked `succeeded`. |
+| `refunded` | A credit for the same cents, and the payment marked `refunded`. |
+
+Ledger calls Payments only after `debited` has committed and the lock is released. When `pay` returns `succeeded` or `refunded`, the wallet and the payment row already match. Documents then sets the pipeline state from that result.
+
+### Provider failure
+
+`Payments#send` returning `failed` writes nothing in the ledger. The payment stays `debited`. The reserved cents stay out of `balance_cents`.
+
+Ledger calls `send` up to 3 times for that same payment. A `succeeded` on any call commits the outflow outcome in the table above.
+
+When all 3 return `failed`, Ledger locks the wallet and commits one transaction:
+
+- a credit entry for the same `amount_cents`
+- the payment marked `refunded`
+
+The credit cancels the debit in the sum of entries, so `balance_cents` is the balance from before the attempt. No outflow transaction is written. Documents returns the invoice to `payable` only after that commit. Another attempt uses a new idempotency key and debits again.
+
+If the process stops after a `failed` and before the refund commits, the row is still `debited`. The recovery job continues the remaining `send` calls or commits that same refund. It does not add a second debit. A refund transaction that rolls back leaves the row `debited`, and the job tries the refund again.
+
 ## Payment
 
-`pay` is idempotent on the idempotency key. The same key returns the original result and does not debit again. A document can have one payment in progress.
-
-1. Lock the wallet. If `balance_cents` is below the invoice `amount_cents`, return `refused` and leave the invoice `payable`.
-2. In that same database transaction, append a debit and store the payment as `debited`.
-3. Release the lock, then call the provider up to 3 times.
-4. If a call succeeds, append the outflow transaction and link it to the document in one database transaction. The transaction date is the payment date. This link is kept even when that date differs from the invoice date.
-5. If all 3 calls fail, append a refund for the same cents in one database transaction and return `refunded`. The invoice returns to `payable`. Another attempt uses a new idempotency key.
-
-A recovery job scans payments left in `debited`. It resumes the provider attempts or, once those are exhausted, posts the refund.
+The outflow transaction uses the payment date. Its link to the document is kept even when that date differs from the invoice date.
 
 ## Later extraction
 
-Version 1 calls the clients above in process. The Kafka topics below are the same contracts when identification and the ledger leave the application. Documents stays the consumer that advances pipeline state. The extracted services do not call each other.
+Version 1 calls the clients above in process. The Kafka topics below are the same contracts when Identification or Ledger leaves the application. Documents stays the consumer that advances pipeline state. Payments leaves on its own through `send`, which Ledger calls.
 
 The user account stays in this application. Extracted services receive `customer_id`. The identification message carries `file_ref`, and that service gets read access to the same bucket.
 
