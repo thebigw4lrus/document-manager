@@ -18,18 +18,110 @@ What the accountant sees is one activity: the document, the transaction it match
 
 ## Architecture
 
-Version 1 is one Rails 8 application and one PostgreSQL database. It is an MVP with the seams of a larger system already in the code, so a growing team can split it by domain without rewriting the money path.
+Version 1 is one Rails 8 application and one PostgreSQL database. The diagrams below are the decisions that keep that MVP correct under load, and the same seams a larger team uses to split it by domain.
 
-Five bounded contexts share the process and keep separate schemas: accounts, documents, identification, ledger, and payments. A context calls another only through a public client. The link between them is a `customer_id` or a document UUID. A test fails if documents, jobs, or controllers reach past those clients into another context's models. Ledger and payments do not call each other. Documents is the orchestrator.
+### Contexts stay behind a client
 
-Money is an integer number of cents plus an ISO currency. Ledger entries are append-only. `debit`, `settle`, and `refund` each run in one database transaction that locks the wallet row. The balance written under that lock is the previous balance plus the new entry, and a check constraint rejects a balance below zero. The same idempotency key returns the original debit. The same payment attempt returns the original provider result. A second settle or refund finds the payment already finished and writes nothing. The web tier can add machines. The ledger stays one consistent place.
+```mermaid
+flowchart LR
+  Browser --> Documents
+  subgraph db ["PostgreSQL, one schema each"]
+    Accounts["Accounts"]
+    Documents["Documents, orchestrator"]
+    Identification["Identification"]
+    Ledger["Ledger"]
+    Payments["Payments"]
+  end
+  Accounts --> Documents
+  Documents --> Identification
+  Documents --> Ledger
+  Documents --> Payments
+```
 
-Slow work runs on workers. Solid Queue stores jobs in this same PostgreSQL, so another machine can run workers with no second data store. Identification and payments are separate queues and separate worker pools, so reading a PDF stays off the worker that moves money. Before a PDF is stored, intake locks a capacity row and counts waiting identification jobs. Past that cap the upload is refused and nothing is enqueued. Each customer also has an hourly allowance, incremented under a row lock in the same transaction as the decision.
+**Decision.** Five contexts share the process and keep their own tables. Documents is the only orchestrator. Identification, the ledger, and payments meet it through a public client, linked by `customer_id` or a document UUID. A test fails when a controller, a job, or the documents context reaches past that client. Ledger and payments never call each other, so either one can leave the process on its own.
 
-Production PDFs live in a private S3 bucket. PostgreSQL stores the checksum and an object key prefixed with the customer. The browser receives a short-lived signed URL, and only for the customer who owns the file. The identification worker reads the object itself. The open invoice updates in place over Solid Cable when the job commits a new state, including when the job finished before the browser subscribed.
+### The invoice has one owner for its state
 
-The payment path is already a recoverable workflow. Pay records an idempotency key, marks the invoice paying, and enqueues one job in that same transaction. The job debits the wallet, sends the amount, then settles an outflow or refunds after three failures. A claim stops a second run of the same invoice. If the job stops midway, the next run continues from the stored attempt. A sweep enqueues that continuation only when the payments queue has no job for the invoice.
+```mermaid
+flowchart TD
+  upload["Upload accepted"] --> identifying["Identifying"]
+  identifying -->|"kind, amount, currency, date"| matching["Matching"]
+  identifying -->|"unreadable, or another currency"| needs["Needs a kind"]
+  needs -->|"facts entered"| matching
+  needs -->|"not an invoice"| closed["Closed"]
+  matching -->|"one transaction"| matched["Matched"]
+  matching -->|"supplier, no fit"| payable["Payable"]
+  matching -->|"client, no fit"| unmatched["Unmatched"]
+  payable -->|"Pay"| paying["Paying"]
+  paying -->|"settled"| matched
+  paying -->|"refunded"| payable
+  matched -.->|"kind corrected"| matching
+  unmatched -.->|"link, or kind corrected"| matching
+  payable -.->|"kind corrected"| matching
+```
 
-Those boundaries are how the product grows with the team. Identification can be replaced by a stronger reader, including OCR, while the wallet stays as it is. The ledger, including matching, can leave this application behind the client it already exposes. Payments can be swapped from the version-1 provider for a real one, and the balance still changes only in the ledger. When a context leaves the process, Documents stays the orchestrator and the payment job becomes a saga, one topic per step. Those topics are already named. Payment consumers would be partitioned by document, so one in-flight payment blocks only that invoice. A further domain, such as expenses or tax, arrives as another schema and another client, owned by the people who join to build it.
+**Decision.** Documents owns the pipeline. The ledger owns the match rule: same wallet, same day, same cents, same currency, same direction, and still unlinked. One fit is linked under a row lock. Several fits wait for a choice. Kind correction releases the link and matches again. It stops while a payment is in progress, and after a payment has succeeded.
+
+### Work splits before the data does
+
+```mermaid
+flowchart TB
+  Browser --> Web["Web machines"]
+  Web -->|"upload"| Gate{"Queue depth and hourly allowance"}
+  Gate -->|"over the cap"| Refuse["Refuse. The PDF is never stored"]
+  Gate -->|"within the cap"| Save["Store the PDF and enqueue"]
+  Web -->|"pay"| Pay["Mark paying and enqueue, one transaction"]
+  Save --> S3[("Private S3")]
+  Save --> PG[("PostgreSQL")]
+  Pay --> PG
+  PG --> Ident["Identification pool"]
+  PG --> PayW["Payments pool"]
+  Ident -->|"read the object"| S3
+  Ident --> Cable["Solid Cable"]
+  PayW --> Cable
+  Cable -->|"replace the open invoice"| Browser
+```
+
+**Decision.** The web tier is stateless and can add machines. Jobs stay in this PostgreSQL through Solid Queue, so workers scale onto another machine with no second broker. Identification and payments use separate queues and separate pools, so reading a PDF stays off the worker that moves money. Intake locks one capacity row, counts waiting identification jobs, and also locks that customer's hourly allowance. Both checks commit before the PDF exists. Bytes live in a private bucket, keyed by customer. The open page updates through Solid Cable when the job commits, including when the job finished before the browser subscribed.
+
+### Money moves under one lock, and the job can resume
+
+```mermaid
+flowchart TD
+  pay["Pay records the idempotency key"] --> claim["Worker claims this invoice"]
+  claim --> debit["Debit locks the wallet row"]
+  debit -->|"balance too low"| unpaid["Payable. Nothing reserved"]
+  debit -->|"cents reserved"| send["Send this attempt"]
+  send -->|"succeeded"| settle["Settle writes the outflow"]
+  send -->|"failed, a try remains"| send
+  send -->|"third failure"| refund["Refund locks the wallet row"]
+  settle --> matched["Matched"]
+  refund --> restored["Payable. Balance restored"]
+```
+
+**Decision.** An amount is integer cents plus an ISO currency. Ledger entries are append-only. Debit, settle, and refund each lock the wallet and write the new balance as the previous balance plus that entry. A check constraint rejects a balance below zero. The same idempotency key returns the original debit. The same payment attempt returns the original send. A finished payment returns its result and writes nothing. The claim stops a second run. If the worker stops midway, the next run continues from the stored attempt, and a sweep enqueues that run only when the payments queue has none for this invoice.
+
+### A new domain attaches at the same seam
+
+```mermaid
+flowchart TB
+  subgraph now ["Version 1, in process"]
+    D["Documents"]
+    D --> IC["Identification client"]
+    D --> LC["Ledger client, matching included"]
+    D --> PC["Payments client"]
+  end
+  subgraph later ["As the team grows"]
+    D2["Documents stays the orchestrator"]
+    D2 -->|"identification topics"| IS["Identification service, including OCR"]
+    D2 -->|"ledger topics"| LS["Ledger service"]
+    D2 -->|"payment topics"| PP["Real payment provider"]
+    D2 -.-> EX["Expenses, new schema and client"]
+    D2 -.-> TX["Tax, new schema and client"]
+  end
+  PC ==> D2
+```
+
+**Decision.** Each client is already the contract a future service would keep. Replacing the reader, extracting the ledger, or pointing payments at a real provider leaves the wallet rules and the pipeline in place. When a context leaves the process, the payment job becomes a saga with one topic per step: identify, match, debit, send, settle, refund. Payment consumers are partitioned by document, so one in-flight payment blocks only that invoice. A further domain arrives as another schema and another client, staffed by the people who join to own it.
 
 QA accounts, the sample invoices, and how to run the suite are in [docs/QA.md](docs/QA.md). The full design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
