@@ -1,29 +1,31 @@
-<h1>Sign up</h1>
+<section class="max-w-md space-y-8">
+  <h1 class="text-3xl tracking-tight">Sign up</h1>
 
-<%= form_with model: @user, url: registration_path do |form| %>
-  <% if @user.errors.any? %>
-    <ul id="errors">
-      <% @user.errors.full_messages.each do |message| %>
-        <li><%= message %></li>
-      <% end %>
-    </ul>
+  <%= form_with model: @user, url: registration_path, class: "space-y-5" do |form| %>
+    <% if @user.errors.any? %>
+      <ul id="errors" class="space-y-1 border-l-2 border-ink pl-4">
+        <% @user.errors.full_messages.each do |message| %>
+          <li><%= message %></li>
+        <% end %>
+      </ul>
+    <% end %>
+
+    <div>
+      <%= form.label :email_address, "Email", class: "text-sm" %>
+      <%= form.email_field :email_address, required: true, autocomplete: "username", class: "field" %>
+    </div>
+    <div>
+      <%= form.label :name, "Your name", class: "text-sm" %>
+      <%= form.text_field :name, value: params.dig(:user, :name), required: true, autocomplete: "name", class: "field" %>
+    </div>
+    <div>
+      <%= form.label :password, "Password", class: "text-sm" %>
+      <%= form.password_field :password, required: true, autocomplete: "new-password", maxlength: 72, class: "field" %>
+    </div>
+    <div>
+      <%= form.label :password_confirmation, "Confirm password", class: "text-sm" %>
+      <%= form.password_field :password_confirmation, required: true, autocomplete: "new-password", maxlength: 72, class: "field" %>
+    </div>
+    <%= form.submit "Create account", class: "action" %>
   <% end %>
-
-  <div>
-    <%= form.label :email_address, "Email" %>
-    <%= form.email_field :email_address, required: true, autocomplete: "username" %>
-  </div>
-  <div>
-    <%= form.label :name, "Your name" %>
-    <%= form.text_field :name, value: params.dig(:user, :name), required: true, autocomplete: "name" %>
-  </div>
-  <div>
-    <%= form.label :password %>
-    <%= form.password_field :password, required: true, autocomplete: "new-password", maxlength: 72 %>
-  </div>
-  <div>
-    <%= form.label :password_confirmation, "Confirm password" %>
-    <%= form.password_field :password_confirmation, required: true, autocomplete: "new-password", maxlength: 72 %>
-  </div>
-  <%= form.submit "Create account" %>
-<% end %>
+</section>
