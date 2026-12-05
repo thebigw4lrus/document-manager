@@ -18,7 +18,7 @@ class DocumentsController < ApplicationController
     result = Documents::Pipeline.new.submit(customer: current_customer, upload: params[:pdf])
     case result[:status]
     when "identifying"
-      redirect_to result[:document]
+      redirect_to document_path(result[:document])
     when "busy"
       redirect_to documents_path, alert: "Intake is busy. Nothing was stored."
     when "limited"
@@ -36,22 +36,22 @@ class DocumentsController < ApplicationController
       currency: params[:currency].presence || "EUR",
       invoice_date: params[:invoice_date]
     )
-    redirect_to @document, alert: ("That change was not applied." if result[:status] == "rejected")
+    redirect_to document_path(@document), alert: ("That change was not applied." if result[:status] == "rejected")
   end
 
   def close_file
     result = Documents::Pipeline.new.close(@document)
-    redirect_to @document, alert: ("Only a file that still needs a kind can be closed." if result[:status] == "rejected")
+    redirect_to document_path(@document), alert: ("Only a file that still needs a kind can be closed." if result[:status] == "rejected")
   end
 
   def match
     result = Documents::Pipeline.new.try_match(@document, transaction_id: params[:transaction_id])
-    redirect_to @document, alert: ("That transaction does not match this invoice." if result[:status] == "rejected")
+    redirect_to document_path(@document), alert: ("That transaction does not match this invoice." if result[:status] == "rejected")
   end
 
   def pay
     result = Documents::Pipeline.new.pay(@document, idempotency_key: params[:idempotency_key])
-    redirect_to @document, alert: ("This invoice cannot be paid." if result[:status] == "rejected")
+    redirect_to document_path(@document), alert: ("This invoice cannot be paid." if result[:status] == "rejected")
   end
 
   def file
