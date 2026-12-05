@@ -209,6 +209,8 @@ The UI is server-rendered Rails with Hotwire. The browser talks only to Document
 
 The screens are sign-up, login, log off, the document list, the transaction list, and one document page. Invoices and Transactions are sibling sections under Document Manager. The transaction list shows each movement and the invoice it matched. The document page shows the file, the accepted facts, the match, and a single next action. Pay is shown only when the document is `payable`. Choosing a kind and choosing a transaction happen on this page.
 
+Sign-up, password reset, and the document page offer Back. Back is not the strong control. On the document page, Back returns to Transactions or Invoices, whichever opened the invoice, and otherwise to Invoices. Sign-up and password reset return to login. Login offers Back only when another page in the app opened it.
+
 When a job changes the pipeline state, the document page replaces that part in place. It does not poll Ledger or Payments. `pay` returns while the document is `paying`. The page updates again when the job sets `matched` or `payable`.
 
 The interface should feel modern and fluent:

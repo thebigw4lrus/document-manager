@@ -1,4 +1,7 @@
 <section class="mx-auto max-w-md">
+  <% if @back_path.present? %>
+    <p class="mb-6"><%= link_to "Back", @back_path, class: "btn btn-ghost btn-sm" %></p>
+  <% end %>
   <div class="card border border-base-300 bg-base-100 shadow-sm">
     <div class="card-body gap-6">
       <h1 class="text-3xl font-semibold">Sign up</h1>

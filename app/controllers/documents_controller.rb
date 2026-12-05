@@ -12,6 +12,7 @@ class DocumentsController < ApplicationController
   end
 
   def show
+    assign_document_back
     @balance = balance_for(current_customer)
     @candidates = Documents::Pipeline.new.candidates_for(@document)
   end

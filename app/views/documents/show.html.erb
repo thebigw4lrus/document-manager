@@ -1,4 +1,7 @@
-<p class="mb-6"><%= link_to "All invoices", documents_path, class: "link link-hover" %></p>
+<div class="mb-6 flex flex-wrap items-center gap-4">
+  <%= link_to "Back", @back_path, class: "btn btn-ghost btn-sm" %>
+  <%= link_to "All invoices", documents_path, class: "link link-hover" %>
+</div>
 
 <%= turbo_stream_from @document %>
 <%= render "document", document: @document, candidates: @candidates %>

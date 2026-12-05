@@ -21,12 +21,18 @@ class DocumentScreensTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "h1", "Sign up"
     assert_select "input.action", count: 1
+    assert_select "a[href='#{new_session_path}']", text: "Back"
+    assert_select "a.action", text: "Back", count: 0
 
     get new_session_path
     assert_response :success
     assert_select "h1", "Sign in"
     assert_select "input.action", count: 1
+    assert_select "a", text: "Back", count: 0
     assert_select "button.quiet", text: "Log off", count: 0
+
+    get new_session_path, headers: { "HTTP_REFERER" => new_registration_url }
+    assert_select "a[href='#{new_registration_path}']", text: "Back"
   end
 
   test "the invoice list states the wallet and the pipeline in words" do
@@ -102,10 +108,30 @@ class DocumentScreensTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_select "##{dom_id(document)} #pipeline_state", sentence
+      assert_select "a[href='#{documents_path}']", text: "Back"
+      assert_select "a[href='#{documents_path}']", text: "All invoices"
+      assert_select "a.action", text: "Back", count: 0
       assert_select "#amount", "€1,240.00"
       assert_select "##{dom_id(document)} .action", count: strong.fetch(status, 0)
       assert_select "button", text: "Pay", count: (status == "payable" ? 1 : 0)
     end
+  end
+
+  test "back stays inside the app and remembers the list that opened the invoice" do
+    document = store_document(@customer, status: "payable", kind: "supplier_invoice", amount_cents: 15_000, currency: "EUR", invoice_date: Date.new(2026, 4, 2))
+
+    get document_path(document), headers: { "HTTP_REFERER" => "https://evil.example/transactions" }
+    assert_select "a[href='#{documents_path}']", text: "Back"
+    assert_select "a[href^='https://evil.example']", count: 0
+
+    get document_path(document), headers: { "HTTP_REFERER" => transactions_url }
+    assert_select "a[href='#{transactions_path}']", text: "Back"
+
+    get document_path(document), headers: { "HTTP_REFERER" => pay_document_url(document) }
+    assert_select "a[href='#{transactions_path}']", text: "Back"
+
+    get document_path(document), headers: { "HTTP_REFERER" => documents_url }
+    assert_select "a[href='#{documents_path}']", text: "Back"
   end
 
   test "a short wallet is stated in words and pay stays available" do

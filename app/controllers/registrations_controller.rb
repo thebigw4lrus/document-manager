@@ -1,5 +1,6 @@
 class RegistrationsController < ApplicationController
   allow_unauthenticated_access only: %i[ new create ]
+  before_action :prepare_account_back, only: %i[ new create ]
 
   def new
     @user = User.new
@@ -26,6 +27,10 @@ class RegistrationsController < ApplicationController
   end
 
   private
+    def prepare_account_back
+      assign_account_back(new_session_path)
+    end
+
     def registration_params
       params.require(:user).permit(:email_address, :password, :password_confirmation, :name)
     end

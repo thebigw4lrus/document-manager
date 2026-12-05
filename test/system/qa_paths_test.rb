@@ -254,6 +254,32 @@ class QaPathsTest < ApplicationSystemTestCase
     assert_wallet
   end
 
+  test "back returns to the list that opened the invoice" do
+    sign_up
+    upload "01-paper-co.pdf"
+    assert_sentence :matched
+
+    visit transactions_path
+    click_link "01-paper-co.pdf"
+    assert_sentence :matched
+    click_link "Back"
+    assert_selector "h1", text: "Transactions"
+
+    click_link "01-paper-co.pdf"
+    click_link "All invoices"
+    assert_selector "h1", text: "Invoices"
+
+    click_link "01-paper-co.pdf"
+    click_link "Back"
+    assert_selector "h1", text: "Invoices"
+  end
+
+  test "back leaves sign up for sign in" do
+    visit new_registration_path
+    click_link "Back"
+    assert_selector "h1", text: "Sign in"
+  end
+
   private
     def sign_up
       @email = "qa-#{SecureRandom.hex(4)}@example.com"

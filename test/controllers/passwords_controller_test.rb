@@ -6,6 +6,7 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
   test "new" do
     get new_password_path
     assert_response :success
+    assert_select "a[href='#{new_session_path}']", text: "Back"
   end
 
   test "create" do
@@ -29,6 +30,7 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
   test "edit" do
     get edit_password_path(@user.password_reset_token)
     assert_response :success
+    assert_select "a[href='#{new_session_path}']", text: "Back"
   end
 
   test "edit with invalid password reset token" do

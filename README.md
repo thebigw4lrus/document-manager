@@ -91,6 +91,8 @@ Sentences on the invoice page:
 | Closed. This file is not an invoice. | Closed from the kind screen. |
 | The wallet does not cover this invoice. Nothing was paid. | Payable, after Pay, when the balance is too small. Pay stays available. |
 
+Back on an invoice returns to Transactions when the invoice was opened from that list, and to Invoices otherwise. The invoice page also keeps All invoices. Sign-up and password reset go back to Sign in.
+
 While an invoice is payable you can also correct the kind. After a payment has succeeded, that correction is gone. Correcting a matched invoice releases its transaction and matches again with the new facts.
 
 In the running app, Pay tries the provider up to three times and each try succeeds or fails at random. Three failures return the invoice to payable and put the reserved amount back in the wallet. You can Pay again. The browser tests script those outcomes so success and failure are each checked on purpose.
