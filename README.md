@@ -84,7 +84,7 @@ flowchart TB
 
 **Decision.** The web tier is stateless and can add machines. Jobs stay in this PostgreSQL through Solid Queue, so workers scale onto another machine with no second broker. Identification and payments use separate queues and separate pools, so reading a PDF stays off the worker that moves money. Intake locks one capacity row, counts waiting identification jobs, and also locks that customer's hourly allowance. Both checks commit before the PDF exists. Bytes live in a private bucket, keyed by customer. The open page updates through Solid Cable when the job commits, including when the job finished before the browser subscribed.
 
-### Money moves under one lock, and the job can resume
+### Money moves as an ACID ledger posting
 
 ```mermaid
 flowchart TD
@@ -99,7 +99,7 @@ flowchart TD
   refund --> restored["Payable. Balance restored"]
 ```
 
-**Decision.** An amount is integer cents plus an ISO currency. Ledger entries are append-only. Debit, settle, and refund each lock the wallet and write the new balance as the previous balance plus that entry. A check constraint rejects a balance below zero. The same idempotency key returns the original debit. The same payment attempt returns the original send. A finished payment returns its result and writes nothing. The claim stops a second run. If the worker stops midway, the next run continues from the stored attempt, and a sweep enqueues that run only when the payments queue has none for this invoice.
+**Decision.** Debit, settle, and refund are an ACID ledger posting. One database transaction locks the wallet, appends the entry, and writes the new balance as the previous balance plus that entry, so the journal line and the balance commit together. An amount is integer cents plus an ISO currency. A check constraint rejects a balance below zero. The same idempotency key returns the original debit. The same payment attempt returns the original send. A finished payment returns its result and writes nothing, so a retry is safe. The claim stops a second run. If the worker stops midway, the next run continues from the stored attempt, and a sweep enqueues that run only when the payments queue has none for this invoice.
 
 ### A new domain attaches at the same seam
 
