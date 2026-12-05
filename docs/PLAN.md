@@ -6,15 +6,16 @@ Three agents build the product in [the architecture](ARCHITECTURE.md). A design 
 
 | Agent | Owns | Does not touch |
 | --- | --- | --- |
-| Documents | Rails app, auth, schemas, intake, identification, pipeline, both queues, the payment job, and the public client signatures | Ledger and Payments internals, visual design |
-| Money | Ledger and Payments behind those signatures: wallet, match, debit, settle, refund, and the mock `send` | Document pipeline, views |
-| Frontend | Sign-up, login, log off, the document list, and the document page | Identification, Ledger, and Payments. The browser calls only Documents |
+| Ellis (Documents) | Rails app, auth, schemas, intake, identification, pipeline, both queues, the payment job, and the public client signatures | Ledger and Payments internals, visual design |
+| Maren (Money) | Ledger and Payments behind those signatures: wallet, match, debit, settle, refund, and the mock `send` | Document pipeline, views |
+| Noor (Frontend) | Sign-up, login, log off, the document list, and the document page | Identification, Ledger, and Payments. The browser calls only Documents |
+| Vale (Verification) | The pass after Wave 3. Reports failures and stops | Product code |
 
 Identification stays with the Documents agent. It is one job behind one client.
 
 ## Waves
 
-### Wave 1. Documents agent alone
+### Wave 1. Ellis alone
 
 Create the application and the empty boundaries.
 
@@ -33,7 +34,7 @@ Wave 2 does not start until those client signatures and the pipeline states exis
 
 The frontend is blocked only on these states existing: `identifying`, `needs_kind`, `payable`, `paying`, and `matched`.
 
-### Wave 3. Documents agent wires the real clients
+### Wave 3. Ellis wires the real clients
 
 Replace the stubs with the Money and Identification implementations. The Frontend agent connects the in-place page updates to those real state changes.
 
@@ -41,7 +42,7 @@ Each building agent tests its own boundary before this wave ends. The Money agen
 
 ### Verification
 
-One agent that did not write the code starts the application and walks the screens. The product is ready to try only after this pass.
+Vale did not write the code. Vale starts the application and walks the screens. The product is ready to try only after this pass.
 
 - Sign up, log in, and log off.
 - Upload a PDF and see the page move through identification without a full reload.
