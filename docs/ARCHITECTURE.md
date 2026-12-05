@@ -4,7 +4,7 @@ This document turns [the requirements](requirements/README.md) into a buildable 
 
 ## Bounded contexts
 
-Five bounded contexts. Each has one public client. A test fails if another context references its internal models. A link across contexts is a UUID, not a foreign key. Documents calls Identification and Ledger. Ledger calls Payments. No other calls cross a boundary.
+Five bounded contexts. Each has one public client. A test fails if another context references its internal models. A link across contexts is a UUID, not a foreign key. Documents calls Identification, Ledger, and Payments. Ledger and Payments do not call each other.
 
 ```mermaid
 flowchart LR
@@ -12,18 +12,18 @@ flowchart LR
   Accounts --> Documents
   Documents --> Identification
   Documents --> Ledger
-  Ledger --> Payments
+  Documents --> Payments
 ```
 
 | Bounded context | Schema | Inside the boundary |
 | --- | --- | --- |
 | Accounts | `public` | User, session, customer, sign up, login, log off |
-| Documents | `documents` | Intake, rate limit, PDF, accepted invoice facts, pipeline state |
+| Documents | `documents` | Intake, rate limit, PDF, accepted invoice facts, pipeline state, payment sequence |
 | Identification | `identification` | Reading the PDF, the extractor result: kind, amount, currency, invoice date |
-| Ledger | `ledger` | Wallet, transactions, automatic and manual matching, settlement of a payment |
+| Ledger | `ledger` | Wallet, transactions, automatic and manual matching, debit, outflow, and refund |
 | Payments | `payments` | Sending the invoice amount and returning succeeded or failed |
 
-Jobs run on Solid Queue, in PostgreSQL. They advance the pipeline and recover payments.
+Jobs run on Solid Queue, in PostgreSQL. They advance the pipeline and resume a payment left in `paying`.
 
 ## Authentication
 
@@ -59,10 +59,10 @@ try_match(document_id, transaction_id) ->
   linked, or rejected
 
 pay(document_id, idempotency_key) ->
-  ledger result
+  refused, succeeded, or refunded
 ```
 
-`submit` calls the rate limiter, stores one PDF, and enqueues identification.
+`submit` calls the rate limiter, stores one PDF, and enqueues identification. `pay` runs the [payment sequence](#payment-sequence).
 
 ### PDF storage
 
@@ -124,25 +124,31 @@ match(customer_id, amount_cents, currency, direction, invoice_date) ->
 link(customer_id, document_id, transaction_id, amount_cents, currency, direction, invoice_date) ->
   linked, or rejected
 
-pay(customer_id, document_id, amount_cents, currency, idempotency_key) ->
-  succeeded with transaction id, or refunded failure, or refused
+debit(customer_id, document_id, amount_cents, currency, idempotency_key) ->
+  refused, or debited with payment_id
+
+settle(payment_id) ->
+  succeeded with transaction_id
+
+refund(payment_id) ->
+  refunded
 
 open_wallet(customer_id) ->
   wallet id
 ```
 
-The wallet is one row per customer, with one currency. A transaction belongs to that wallet. Ledger entries are append-only. Payment attempts follow [Payment consistency](#payment-consistency).
+The wallet is one row per customer, with one currency. A transaction belongs to that wallet. Ledger entries are append-only. Each call follows [Payment consistency](#payment-consistency).
 
 ## Payments
 
 Sends the invoice amount. It never reads or changes the wallet.
 
 ```text
-send(payment_id, amount_cents, currency) ->
+send(payment_id, attempt, amount_cents, currency) ->
   succeeded or failed
 ```
 
-Version 1 is a mock that returns either result at random.
+The same `payment_id` and `attempt` return the original result. Version 1 is a mock that returns either result at random. Documents calls `send` from the [payment sequence](#payment-sequence).
 
 ## Money
 
@@ -207,7 +213,7 @@ No fit leaves a supplier invoice `payable` and a client invoice `unmatched`.
 
 ## Payment consistency
 
-Money moves only inside the ledger. Each move is one PostgreSQL transaction on the locked wallet row (`SELECT … FOR UPDATE`).
+Money moves only inside the ledger. Documents never writes a balance. Each of `debit`, `settle`, and `refund` is one PostgreSQL transaction on the locked wallet row (`SELECT … FOR UPDATE`).
 
 After every commit, for that customer:
 
@@ -216,41 +222,51 @@ After every commit, for that customer:
 - An idempotency key has produced at most one debit. The same key returns the original result.
 - The document has at most one payment in `debited`.
 
-`pay` commits one of these outcomes:
-
-| Outcome | Written in that transaction |
+| Call | Written in that transaction |
 | --- | --- |
-| `refused` | Nothing. The balance is below the invoice amount. The invoice stays `payable`. |
-| `debited` | A debit for the invoice cents, and the payment row. |
-| `succeeded` | The outflow transaction, the link to the document, and the payment marked `succeeded`. |
-| `refunded` | A credit for the same cents, and the payment marked `refunded`. |
+| `debit` → `refused` | Nothing. The balance is below the invoice amount. |
+| `debit` → `debited` | A debit for the invoice cents, and the payment row. |
+| `settle` | The outflow transaction, the link to the document, and the payment marked `succeeded`. |
+| `refund` | A credit for the same cents, and the payment marked `refunded`. |
 
-Ledger calls Payments only after `debited` has committed and the lock is released. When `pay` returns `succeeded` or `refunded`, the wallet and the payment row already match. Documents then sets the pipeline state from that result.
+A second `settle` or `refund` for the same `payment_id` returns the original result and does not write another entry.
 
-### Provider failure
+## Payment sequence
 
-`Payments#send` returning `failed` writes nothing in the ledger. The payment stays `debited`. The reserved cents stay out of `balance_cents`.
+Documents runs these calls in process. While the document is `paying`, it stores the idempotency key, the `payment_id`, and the `send` attempt. Ledger and Payments do not continue the sequence.
 
-Ledger calls `send` up to 3 times for that same payment. A `succeeded` on any call commits the outflow outcome in the table above.
+1. `Ledger#debit`. `refused` leaves the invoice `payable` and stops. Nothing is reserved.
+2. `Payments#send` for the stored attempt.
+3. `succeeded` calls `Ledger#settle`. The outflow uses the payment date. Its link to the document is kept even when that date differs from the invoice date. Documents sets `matched`.
+4. `failed` follows [Payment failure](#payment-failure).
 
-When all 3 return `failed`, Ledger locks the wallet and commits one transaction:
+## Payment failure
 
-- a credit entry for the same `amount_cents`
-- the payment marked `refunded`
+Documents recovers a failed payment. Payments only returns `failed`. The ledger writes only when Documents calls `refund`.
 
-The credit cancels the debit in the sum of entries, so `balance_cents` is the balance from before the attempt. No outflow transaction is written. Documents returns the invoice to `payable` only after that commit. Another attempt uses a new idempotency key and debits again.
+`failed` writes nothing in the ledger. The payment stays `debited`, and the reserved cents stay out of `balance_cents`. Documents records that attempt and calls `send` for the next one, up to 3.
 
-If the process stops after a `failed` and before the refund commits, the row is still `debited`. The recovery job continues the remaining `send` calls or commits that same refund. It does not add a second debit. A refund transaction that rolls back leaves the row `debited`, and the job tries the refund again.
+When attempt 3 has returned `failed`, Documents calls `Ledger#refund`. That transaction writes a credit for the same cents and marks the payment `refunded`. The credit cancels the debit, so `balance_cents` is the balance from before the attempt. No outflow is written. Documents sets `payable` only after `refund` commits. A new payment uses a new idempotency key and starts again at `debit`.
 
-## Payment
+If Documents stops while the document is still `paying`, its recovery job reads the stored key, `payment_id`, and attempt and continues the same path:
 
-The outflow transaction uses the payment date. Its link to the document is kept even when that date differs from the invoice date.
+| Stored state | Next call |
+| --- | --- |
+| Debit not finished | `debit` with the same idempotency key. The ledger returns the original debit or `refused`. |
+| Attempt not answered | `send` for that attempt. The same `payment_id` and attempt return the original result. |
+| Attempt `failed`, and a later attempt remains | `send` for the next attempt. The cents stay reserved. |
+| Attempt 3 `failed` | `refund`. |
+| `settle` or `refund` rolled back | The same call again. The ledger payment is still `debited`. |
+
+The job does not open a second debit. Ledger and Payments do not run it.
 
 ## Later extraction
 
-Version 1 calls the clients above in process. The Kafka topics below are the same contracts when Identification or Ledger leaves the application. Documents stays the consumer that advances pipeline state. Payments leaves on its own through `send`, which Ledger calls.
+Version 1 calls the clients above in process. A saga is introduced only when Identification, Ledger, or Payments leaves this application. Documents then becomes the orchestrator, and the payment sequence becomes a centralized saga over the payment topics below. The [payment failure](#payment-failure) job is what resumes a document left in `paying`.
 
-The user account stays in this application. Extracted services receive `customer_id`. The identification message carries `file_ref`, and that service gets read access to the same bucket.
+The user account stays in this application. Extracted services receive `customer_id`. The identification message carries `file_ref`, and that service gets read access to the same bucket. Ledger and Payments still do not call each other.
+
+Identification and matching topics replace those in-process calls. The payment topics are the saga steps.
 
 | Topic | Payload |
 | --- | --- |
@@ -258,5 +274,11 @@ The user account stays in this application. Extracted services receive `customer
 | `identification.completed` | `document_id`, `kind`, `amount_cents`, `currency`, `invoice_date` |
 | `ledger.match_requested` | `document_id`, `customer_id`, `amount_cents`, `currency`, `direction`, `invoice_date` |
 | `ledger.match_completed` | `document_id`, `transaction_id` or empty |
-| `ledger.payment_requested` | `document_id`, `customer_id`, `amount_cents`, `currency`, `idempotency_key` |
-| `ledger.payment_settled` | `document_id`, `transaction_id`, `succeeded` or `refunded` |
+| `ledger.debit_requested` | `document_id`, `customer_id`, `amount_cents`, `currency`, `idempotency_key` |
+| `ledger.debit_completed` | `document_id`, `refused` or `payment_id` |
+| `payments.send_requested` | `payment_id`, `attempt`, `amount_cents`, `currency` |
+| `payments.send_completed` | `payment_id`, `attempt`, `succeeded` or `failed` |
+| `ledger.settle_requested` | `payment_id` |
+| `ledger.settled` | `payment_id`, `transaction_id` |
+| `ledger.refund_requested` | `payment_id` |
+| `ledger.refunded` | `payment_id` |
