@@ -240,13 +240,13 @@ After every commit, for that customer:
 | `settle` | The outflow transaction, the link to the document, and the payment marked `succeeded`. |
 | `refund` | A credit for the same cents, and the payment marked `refunded`. |
 
-A second `settle` or `refund` for the same `payment_id` returns the original result and does not write another entry.
+Under the wallet lock, a second `settle` or `refund` for the same `payment_id` finds the payment already finished and returns that result. It writes nothing.
 
 ## Payment sequence
 
 `pay` stores the idempotency key and sets the document to `paying` in one database transaction, and enqueues one job on the `payments` queue in that transaction. The request returns while the document is `paying`. The same key during `paying` returns `paying` and does not enqueue another job. If that transaction does not commit, the invoice stays `payable` and nothing is reserved.
 
-The job runs the calls below. It stores the `payment_id` and the `send` attempt on the document. Ledger and Payments do not continue the sequence. The screen shows `paying` until the job sets `matched` or `payable`.
+The job runs the calls below. It claims the document before the first call and releases the claim when the run ends. A second run that finds the claim held stops. The claim is not an open transaction around `send`. A sweep may enqueue a job for a document still `paying` only when the `payments` queue has none for it. The sweep does not call Ledger or Payments. The job stores the `payment_id` and the `send` attempt on the document. Ledger and Payments do not continue the sequence. The screen shows `paying` until the job sets `matched` or `payable`.
 
 1. `Ledger#debit`. `refused` leaves the invoice `payable` and stops. Nothing is reserved.
 2. `Payments#send` for the stored attempt.
