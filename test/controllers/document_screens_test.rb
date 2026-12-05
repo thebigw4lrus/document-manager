@@ -1,0 +1,77 @@
+require "test_helper"
+
+class DocumentScreensTest < ActionDispatch::IntegrationTest
+  include ActionView::RecordIdentifier
+
+  setup do
+    @customer = create_customer
+    sign_in_as(@customer.user)
+  end
+
+  test "the interface declares one typeface and one accent" do
+    css = Rails.root.join("app/assets/tailwind/application.css").read
+    assert_includes css, 'font-family: "Figtree"'
+    assert_equal 1, css.scan("--color-accent:").size
+    assert_includes css, "@media (prefers-reduced-motion: no-preference)"
+  end
+
+  test "sign-up and sign-in each have one strong control" do
+    sign_out
+    get new_registration_path
+    assert_response :success
+    assert_select "h1", "Sign up"
+    assert_select "input.action", count: 1
+
+    get new_session_path
+    assert_response :success
+    assert_select "h1", "Sign in"
+    assert_select "input.action", count: 1
+    assert_select "button.quiet", text: "Log off", count: 0
+  end
+
+  test "the invoice list states the wallet and the pipeline in words" do
+    store_document(@customer, status: "payable", kind: "supplier_invoice", amount_cents: 124_000, currency: "EUR", invoice_date: Date.new(2026, 4, 2))
+
+    get documents_path
+
+    assert_response :success
+    assert_select "#balance", "Wallet €0.00"
+    assert_select "#documents", text: /No transaction matched\. You can pay this supplier invoice\./
+    assert_select "#documents", text: /€1,240\.00/
+    assert_select "button", text: "Pay", count: 0
+    assert_select "input.action", count: 1
+  end
+
+  test "each pipeline state is a sentence and pay is the only strong control when payable" do
+    sentences = {
+      "identifying" => "Reading the invoice.",
+      "needs_kind" => "This file needs a kind, an amount, and a date.",
+      "matching" => "Looking for a matching transaction.",
+      "matched" => "Matched to a transaction.",
+      "payable" => "No transaction matched. You can pay this supplier invoice.",
+      "unmatched" => "No transaction matched this client invoice.",
+      "paying" => "Payment is in progress.",
+      "closed" => "Closed. This file is not an invoice."
+    }
+    strong = { "needs_kind" => 1, "payable" => 1 }
+
+    sentences.each do |status, sentence|
+      document = store_document(
+        @customer,
+        status: status,
+        kind: (status == "needs_kind" ? nil : "supplier_invoice"),
+        amount_cents: 124_000,
+        currency: "EUR",
+        invoice_date: Date.new(2026, 4, 2)
+      )
+
+      get document_path(document)
+
+      assert_response :success
+      assert_select "##{dom_id(document)} #pipeline_state", sentence
+      assert_select "#amount", "€1,240.00"
+      assert_select "##{dom_id(document)} .action", count: strong.fetch(status, 0)
+      assert_select "button", text: "Pay", count: (status == "payable" ? 1 : 0)
+    end
+  end
+end
