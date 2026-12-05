@@ -7,17 +7,31 @@ module Documents
     end
 
     def submit(customer:, upload:)
-      document = Document.new(customer_id: customer.id, status: "received")
-      document.pdf.attach(io: upload, filename: upload.original_filename, content_type: upload.content_type, key: "#{customer.id}/#{SecureRandom.uuid}")
-      unless document.save
-        return { status: "invalid", errors: document.errors.full_messages }
-      end
-
+      outcome = nil
       Document.transaction do
+        if QueueCapacity.reserve[:status] == "busy"
+          outcome = { status: "busy" }
+          next
+        end
+
+        allowance = Allowance.consume(customer_id: customer.id)
+        unless allowance[:status] == "allowed"
+          outcome = allowance
+          next
+        end
+
+        document = Document.new(customer_id: customer.id, status: "received")
+        document.pdf.attach(io: upload, filename: upload.original_filename, content_type: upload.content_type, key: "#{customer.id}/#{SecureRandom.uuid}")
+        unless document.save
+          outcome = { status: "invalid", errors: document.errors.full_messages }
+          next
+        end
+
         document.update!(status: "identifying")
         IdentifyDocumentJob.perform_later(document.id)
+        outcome = { status: "identifying", document: document }
       end
-      { status: "identifying", document: document }
+      outcome
     end
 
     def apply_identification(document, result)
