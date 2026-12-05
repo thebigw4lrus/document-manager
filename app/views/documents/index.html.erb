@@ -1,0 +1,16 @@
+<h1>Invoices</h1>
+
+<% if @balance %>
+  <p id="balance">Wallet <%= format_cents(@balance[:amount_cents], @balance[:currency]) %></p>
+<% end %>
+
+<%= form_with url: documents_path, multipart: true do |form| %>
+  <%= form.file_field :pdf, accept: "application/pdf", id: "pdf" %>
+  <%= form.submit "Upload invoice" %>
+<% end %>
+
+<ul id="documents">
+  <% @documents.each do |document| %>
+    <li><%= link_to document.pdf.filename, document %> — <%= document.status.humanize %></li>
+  <% end %>
+</ul>
