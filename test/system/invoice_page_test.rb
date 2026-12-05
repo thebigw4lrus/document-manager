@@ -18,8 +18,7 @@ class InvoicePageTest < ApplicationSystemTestCase
     attach_file "Invoice PDF", supplier_pdf
     click_button "Upload invoice"
     assert_text "Reading the invoice."
-    sleep 0.4
-
+    wait_for_stream
     perform_enqueued_jobs
     assert_text "No transaction matched. You can pay this supplier invoice."
     assert_button "Pay"
@@ -27,8 +26,7 @@ class InvoicePageTest < ApplicationSystemTestCase
     click_button "Pay"
     assert_text "Payment is in progress."
     assert_no_button "Pay"
-    sleep 0.4
-
+    wait_for_stream
     perform_enqueued_jobs
     assert_text "Matched to a transaction."
     assert_no_button "Pay"
