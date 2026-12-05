@@ -16,8 +16,13 @@ class DocumentsController < ApplicationController
     return redirect_to(documents_path, alert: "Choose a PDF.") if params[:pdf].blank?
 
     result = Documents::Pipeline.new.submit(customer: current_customer, upload: params[:pdf])
-    if result[:status] == "identifying"
+    case result[:status]
+    when "identifying"
       redirect_to result[:document]
+    when "busy"
+      redirect_to documents_path, alert: "Intake is busy. Nothing was stored."
+    when "limited"
+      redirect_to documents_path, alert: "The hourly upload allowance is used until #{result[:reset_at].strftime("%H:%M")}."
     else
       redirect_to documents_path, alert: result[:errors]&.to_sentence || "That file was not stored."
     end

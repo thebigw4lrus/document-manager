@@ -3,6 +3,7 @@ require_relative "../config/environment"
 require "rails/test_help"
 require_relative "test_helpers/session_test_helper"
 require_relative "support/product_helper"
+require_relative "support/invoice_pdf"
 
 module ActiveSupport
   class TestCase
@@ -14,5 +15,7 @@ module ActiveSupport
 
     include ProductHelper
     include ActiveJob::TestHelper
+
+    teardown { Payments::Client.scripted_outcomes = nil }
   end
 end
