@@ -11,5 +11,6 @@ class IdentifyDocumentJob < ApplicationJob
       file_ref: document.file_ref
     )
     Documents::Pipeline.new.apply_identification(document, result)
+    Documents::PageUpdate.broadcast(document)
   end
 end

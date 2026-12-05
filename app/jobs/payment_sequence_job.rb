@@ -19,7 +19,10 @@ class PaymentSequenceJob < ApplicationJob
     document = Documents::Document.find(document_id)
     return unless document.paying?
 
-    with_claim(document) { Documents::Pipeline.new.run_payment(document) }
+    with_claim(document) do
+      Documents::Pipeline.new.run_payment(document)
+      Documents::PageUpdate.broadcast(document)
+    end
   end
 
   private
