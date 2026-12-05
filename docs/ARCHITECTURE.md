@@ -23,7 +23,16 @@ flowchart LR
 | Ledger | `ledger` | Wallet, transactions, automatic and manual matching, debit, outflow, and refund |
 | Payments | `payments` | Sending the invoice amount and returning succeeded or failed |
 
-Jobs run on Solid Queue, in PostgreSQL. They advance the pipeline and run the payment sequence for a document in `paying`.
+## Jobs
+
+Solid Queue stores its tables in this PostgreSQL. Two queues, each with its own worker pool:
+
+| Queue | What its workers run |
+| --- | --- |
+| `identification` | The identification job. It reads the PDF and writes the extractor result in the `identification` schema. |
+| `payments` | The payment sequence. It calls Ledger and Payments. It does not write their tables. |
+
+Identification work cannot occupy the payments workers. The wallet, the extractor result, and the mock stay in their own schemas.
 
 ## Authentication
 
@@ -62,7 +71,7 @@ pay(document_id, idempotency_key) ->
   paying, or rejected
 ```
 
-`submit` calls the rate limiter, stores one PDF, and enqueues identification. `pay` accepts the attempt and enqueues the [payment sequence](#payment-sequence). It returns `paying`.
+`submit` calls the rate limiter, stores one PDF, and enqueues a job on `identification`. `pay` accepts the attempt and enqueues the [payment sequence](#payment-sequence) on `payments`. It returns `paying`.
 
 ### PDF storage
 
@@ -233,7 +242,7 @@ A second `settle` or `refund` for the same `payment_id` returns the original res
 
 ## Payment sequence
 
-`pay` stores the idempotency key and sets the document to `paying` in one database transaction, and enqueues one job in that transaction. The request returns while the document is `paying`. The same key during `paying` returns `paying` and does not enqueue another job. If that transaction does not commit, the invoice stays `payable` and nothing is reserved.
+`pay` stores the idempotency key and sets the document to `paying` in one database transaction, and enqueues one job on the `payments` queue in that transaction. The request returns while the document is `paying`. The same key during `paying` returns `paying` and does not enqueue another job. If that transaction does not commit, the invoice stays `payable` and nothing is reserved.
 
 The job runs the calls below. It stores the `payment_id` and the `send` attempt on the document. Ledger and Payments do not continue the sequence. The screen shows `paying` until the job sets `matched` or `payable`.
 
