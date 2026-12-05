@@ -12,6 +12,9 @@
     <header class="space-y-3">
       <%= state_tag(document.status) %>
       <p id="pipeline_state" class="max-w-2xl text-2xl font-semibold leading-snug"><%= pipeline_sentence(document) %></p>
+      <% if document.payable? && document.wallet_short? %>
+        <div id="payment_refusal" role="alert" class="alert"><span><%= wallet_short_sentence %></span></div>
+      <% end %>
     </header>
 
     <% if document.amount_cents || document.kind || document.invoice_date %>

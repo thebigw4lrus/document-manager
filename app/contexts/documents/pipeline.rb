@@ -59,7 +59,7 @@ module Documents
 
         wallet = @ledger.balance(customer_id: document.customer_id)
         if currency != wallet[:currency]
-          document.update!(status: "needs_kind", kind: nil, amount_cents: nil, currency: nil, invoice_date: nil, match_transaction_id: nil)
+          document.update!(status: "needs_kind", kind: nil, amount_cents: nil, currency: nil, invoice_date: nil, match_transaction_id: nil, wallet_short: false)
           return { status: "needs_kind", document: document }
         end
 
@@ -82,7 +82,7 @@ module Documents
         document.lock!
         return { status: "rejected" } unless document.needs_kind?
 
-        document.update!(status: "closed")
+        document.update!(status: "closed", wallet_short: false)
       end
       { status: "closed", document: document }
     end
@@ -101,7 +101,7 @@ module Documents
           direction: document.direction,
           invoice_date: document.invoice_date
         )
-        document.update!(status: "matched", match_transaction_id: transaction_id) if result[:status] == "linked"
+        document.update!(status: "matched", match_transaction_id: transaction_id, wallet_short: false) if result[:status] == "linked"
         result
       end
     end
@@ -119,7 +119,8 @@ module Documents
           idempotency_key: idempotency_key,
           payment_id: nil,
           send_attempt: 0,
-          last_send_outcome: nil
+          last_send_outcome: nil,
+          wallet_short: false
         )
         PaymentSequenceJob.perform_later(document.id)
       end
@@ -139,7 +140,7 @@ module Documents
           idempotency_key: document.idempotency_key
         )
         if result[:status] == "refused"
-          document.update!(status: "payable", idempotency_key: nil)
+          document.update!(status: "payable", idempotency_key: nil, wallet_short: true)
           return :payable
         end
         document.update!(payment_id: result[:payment_id], send_attempt: 1, last_send_outcome: nil)
@@ -158,13 +159,13 @@ module Documents
 
         if outcome == "succeeded"
           settled = @ledger.settle(payment_id: document.payment_id)
-          document.update!(status: "matched", match_transaction_id: settled[:transaction_id])
+          document.update!(status: "matched", match_transaction_id: settled[:transaction_id], wallet_short: false)
           return :matched
         end
 
         if attempt >= 3
           @ledger.refund(payment_id: document.payment_id)
-          document.update!(status: "payable", payment_id: nil, idempotency_key: nil, send_attempt: 0, last_send_outcome: nil)
+          document.update!(status: "payable", payment_id: nil, idempotency_key: nil, send_attempt: 0, last_send_outcome: nil, wallet_short: false)
           return :payable
         end
 
@@ -195,11 +196,11 @@ module Documents
           invoice_date: document.invoice_date
         )
         if result[:transaction_id]
-          document.update!(status: "matched", match_transaction_id: result[:transaction_id])
+          document.update!(status: "matched", match_transaction_id: result[:transaction_id], wallet_short: false)
         elsif document.supplier?
-          document.update!(status: "payable", match_transaction_id: nil)
+          document.update!(status: "payable", match_transaction_id: nil, wallet_short: false)
         else
-          document.update!(status: "unmatched", match_transaction_id: nil)
+          document.update!(status: "unmatched", match_transaction_id: nil, wallet_short: false)
         end
         document
       end

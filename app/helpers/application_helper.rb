@@ -11,6 +11,10 @@ module ApplicationHelper
     format("%d.%02d", cents / 100, cents.abs % 100)
   end
 
+  def wallet_short_sentence
+    "The wallet does not cover this invoice. Nothing was paid."
+  end
+
   def pipeline_sentence(document)
     case document.status
     when "received" then "The invoice is waiting to be read."

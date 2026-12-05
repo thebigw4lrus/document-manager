@@ -264,7 +264,7 @@ Under the wallet lock, a second `settle` or `refund` for the same `payment_id` f
 
 The job runs the calls below. It claims the document before the first call and releases the claim when the run ends. A second run that finds the claim held stops. The claim is not an open transaction around `send`. A sweep may enqueue a job for a document still `paying` only when the `payments` queue has none for it. The sweep does not call Ledger or Payments. The job stores the `payment_id` and the `send` attempt on the document. Ledger and Payments do not continue the sequence. The screen shows `paying` until the job sets `matched` or `payable`.
 
-1. `Ledger#debit`. `refused` leaves the invoice `payable` and stops. Nothing is reserved.
+1. `Ledger#debit`. `refused` leaves the invoice `payable` and stops. Nothing is reserved. The document page says the wallet does not cover the invoice and that nothing was paid. Pay remains available.
 2. `Payments#send` for the stored attempt.
 3. `succeeded` calls `Ledger#settle`. The outflow uses the payment date. Its link to the document is kept even when that date differs from the invoice date. The job sets `matched`.
 4. `failed` follows [Payment failure](#payment-failure).

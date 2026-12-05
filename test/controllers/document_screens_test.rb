@@ -107,4 +107,18 @@ class DocumentScreensTest < ActionDispatch::IntegrationTest
       assert_select "button", text: "Pay", count: (status == "payable" ? 1 : 0)
     end
   end
+
+  test "a short wallet is stated in words and pay stays available" do
+    document = store_document(@customer, status: "payable", kind: "supplier_invoice", amount_cents: 900_000, currency: "EUR", invoice_date: Date.new(2026, 4, 13))
+    document.update!(wallet_short: true)
+
+    get document_path(document)
+
+    assert_select "#pipeline_state", "No transaction matched. You can pay this supplier invoice."
+    assert_select "#payment_refusal", "The wallet does not cover this invoice. Nothing was paid."
+    assert_select "button", text: "Pay", count: 1
+
+    get documents_path
+    assert_select "#documents", text: /The wallet does not cover this invoice\. Nothing was paid\./
+  end
 end

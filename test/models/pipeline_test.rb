@@ -44,7 +44,27 @@ class PipelineTest < ActiveSupport::TestCase
 
     perform_enqueued_jobs
     assert document.reload.payable?
+    assert_not document.wallet_short?
     assert_nil document.payment_id
+  end
+
+  test "a debit the wallet cannot cover stays payable and says nothing was paid" do
+    document = store_document(@customer, status: "payable", kind: "supplier_invoice", amount_cents: 900_000, currency: "EUR", invoice_date: Date.new(2026, 4, 13))
+    result = Documents::Pipeline.new.pay(document, idempotency_key: "short-1")
+
+    assert_equal "paying", result[:status]
+    perform_enqueued_jobs
+
+    document.reload
+    assert document.payable?
+    assert document.wallet_short?
+    assert_nil document.payment_id
+    assert_nil document.idempotency_key
+    assert_equal 0, Ledger::Client.new.balance(customer_id: @customer.id)[:amount_cents]
+
+    Documents::Pipeline.new.resolve_kind(document, kind: "supplier_invoice", amount_cents: 100, currency: "EUR", invoice_date: Date.new(2026, 4, 2))
+    assert document.reload.payable?
+    assert_not document.wallet_short?
   end
 
   test "kind correction is refused while paying" do

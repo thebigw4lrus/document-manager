@@ -76,7 +76,7 @@ The €2,000.00 inflow on 1 March 2026 only funds the wallet. It is not on an in
 | 11-studio-notes.pdf | Not an invoice. Enter a kind, an amount, and a date, or choose "This is not an invoice". |
 | 12-foreign-supply.pdf | Supplier, Foreign Supply, 14 April 2026, 100.00 USD. The wallet is EUR, so the page asks for a kind. |
 | 13-west-dock.pdf | Client, West Dock, 12 April 2026, €180.00. Two inflows fit. Link one. Pay is absent. |
-| 14-granite-works.pdf | Supplier, Granite Works, 13 April 2026, €9,000.00. No match. Pay is offered. The wallet cannot cover it, so the invoice returns to payable and the balance stays put. |
+| 14-granite-works.pdf | Supplier, Granite Works, 13 April 2026, €9,000.00. No match. Pay is offered. The wallet cannot cover it. The page says the wallet does not cover the invoice and that nothing was paid. The invoice stays payable and the balance stays put. |
 
 Sentences on the invoice page:
 
@@ -89,6 +89,7 @@ Sentences on the invoice page:
 | This file needs a kind, an amount, and a date. | The file was unreadable, or the currency is not EUR. |
 | Payment is in progress. | The payments worker has the invoice. |
 | Closed. This file is not an invoice. | Closed from the kind screen. |
+| The wallet does not cover this invoice. Nothing was paid. | Payable, after Pay, when the balance is too small. Pay stays available. |
 
 While an invoice is payable you can also correct the kind. After a payment has succeeded, that correction is gone. Correcting a matched invoice releases its transaction and matches again with the new facts.
 

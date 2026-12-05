@@ -46,7 +46,8 @@ module Qa
     payable: "No transaction matched. You can pay this supplier invoice.",
     unmatched: "No transaction matched this client invoice.",
     paying: "Payment is in progress.",
-    closed: "Closed. This file is not an invoice."
+    closed: "Closed. This file is not an invoice.",
+    wallet_short: "The wallet does not cover this invoice. Nothing was paid."
   }.freeze
 
   def self.invoice(file)

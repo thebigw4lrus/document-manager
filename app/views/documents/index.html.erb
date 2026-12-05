@@ -31,6 +31,9 @@
               <td>
                 <%= link_to document.pdf.filename, document_path(document), class: "link link-hover font-medium" %>
                 <p class="text-sm opacity-70"><%= pipeline_sentence(document) %></p>
+                <% if document.payable? && document.wallet_short? %>
+                  <p class="text-sm"><%= wallet_short_sentence %></p>
+                <% end %>
               </td>
               <td><%= state_tag(document.status) %></td>
               <td class="text-right font-medium"><%= format_cents(document.amount_cents, document.currency) %></td>

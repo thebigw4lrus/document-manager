@@ -233,6 +233,7 @@ class QaPathsTest < ApplicationSystemTestCase
 
     pay
     assert_sentence :payable
+    assert_no_text Qa::SENTENCES.fetch(:wallet_short)
     assert_button "Pay"
     assert_selector "summary", text: "Correct the kind"
     assert_wallet
@@ -247,6 +248,7 @@ class QaPathsTest < ApplicationSystemTestCase
 
     pay
     assert_sentence :payable
+    assert_text Qa::SENTENCES.fetch(:wallet_short)
     assert_button "Pay"
     assert_text "€9,000.00"
     assert_wallet
