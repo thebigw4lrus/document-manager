@@ -85,7 +85,7 @@ Active Storage stores each PDF. PostgreSQL keeps the filename, byte size, checks
 
 The production app uses an AWS task role. The browser receives a short-lived signed URL, and only for the signed-in customer who owns the document. Development and test need no S3 credentials: the same Active Storage URL is served from disk by Rails. The test suite does not open a network connection for storage.
 
-`file_ref` is the object key. Identification reads the file through Active Storage.
+`file_ref` is the object key. The identification worker reads that object itself: from S3 in production, and from the local disk in development and test. It writes a temporary file, runs extraction on that file, and deletes the file when the job ends. The web process does not stream the PDF for identification.
 
 ### Intake limits
 
