@@ -1,23 +1,25 @@
 # Architecture
 
-This document turns [the requirements](requirements/README.md) into a buildable shape. The product is one Rails 8 application with a server-rendered UI. Documents orchestrates the pipeline. Identification, and the ledger (wallet, transactions, and matching), are separate contexts so each can become a service later.
+This document turns [the requirements](requirements/README.md) into a buildable shape. The product is one Rails 8 application with a server-rendered UI.
 
-## Shape
+## Bounded contexts
+
+Four bounded contexts. Each has one public client. A test fails if another context references its internal models. A link across contexts is a UUID, not a foreign key. Documents is the only context that calls the others.
 
 ```mermaid
 flowchart LR
-  Browser[Browser] --> Auth[Sign up, login, log off]
-  Auth --> UI[Rails UI]
-  UI --> RateLimiter[Rate limiter per customer]
-  RateLimiter --> Documents
-  Documents --> S3[Private S3 bucket]
+  Browser[Browser] --> Accounts
+  Accounts --> Documents
   Documents --> Identification
   Documents --> Ledger
-  Ledger --> Wallet[Wallet and transactions]
-  Ledger --> Provider[Mock payment provider]
 ```
 
-The UI calls the documents context. Documents calls identification and the ledger. Identification does not read the wallet. The ledger does not read the PDF. Each context has one public client, and a test fails if another context references its internal models. PostgreSQL schemas match the contexts: `documents`, `identification`, and `ledger`. A link across contexts is a UUID, not a foreign key.
+| Bounded context | Schema | Inside the boundary |
+| --- | --- | --- |
+| Accounts | `public` | User, session, customer, sign up, login, log off |
+| Documents | `documents` | Intake, rate limit, PDF, accepted invoice facts, pipeline state |
+| Identification | `identification` | Reading the PDF, the extractor result: kind, amount, currency, invoice date |
+| Ledger | `ledger` | Wallet, transactions, automatic and manual matching, payment settlement |
 
 Jobs run on Solid Queue, in PostgreSQL. They advance the pipeline and recover payments.
 
@@ -43,8 +45,6 @@ Login creates a `Session` and sets the cookie. Log off deletes that session and 
 Every invoice, wallet, match, and payment route requires a signed-in user. Sign up, login, log off, and password reset stay open. `customer_id` on every later call is `Current.user.customer.id`.
 
 ## Documents
-
-Owns intake, the stored PDF, the accepted invoice facts, and the pipeline state.
 
 ```text
 submit(customer_id, pdf) ->
@@ -91,7 +91,7 @@ Kind correction, manual matching, and payment do not pass through this limiter.
 
 ## Identification
 
-Owns OCR, text extraction, and classification. The extractor and the classifier sit behind internal adapters.
+The extractor and the classifier sit behind internal adapters.
 
 ```text
 identify(document_id, customer_id, file_ref) ->
@@ -110,7 +110,7 @@ This schema stores what the extractor concluded. The documents schema stores the
 
 ## Ledger
 
-Owns the wallet, transactions, matching, and payment settlement. Callers reach those records only through this client. Every wallet is addressed by `customer_id`.
+Every wallet is addressed by `customer_id`.
 
 ```text
 balance(customer_id) ->
@@ -180,6 +180,8 @@ Kind correction is allowed from `matched`, `unmatched`, and `payable`. It clears
 The screen shows one document: the file, the accepted facts, the match, and a single next action. The pay action is available only from `payable`.
 
 ## Matching
+
+Matching belongs to the ledger. When the pipeline enters `matching`, Documents calls `Ledger#match` with the accepted amount, currency, direction, and invoice date. Ledger applies the rules below and returns a transaction id or none. Documents records the pipeline state.
 
 An existing transaction matches when all of these are true:
 
