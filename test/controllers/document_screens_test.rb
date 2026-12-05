@@ -142,6 +142,7 @@ class DocumentScreensTest < ActionDispatch::IntegrationTest
 
     assert_select "#pipeline_state", "No transaction matched. You can pay this supplier invoice."
     assert_select "#payment_refusal", "The wallet does not cover this invoice. Nothing was paid."
+    assert_select "turbo-cable-stream-source[channel='DocumentUpdatesChannel']"
     assert_select "button", text: "Pay", count: 1
 
     get documents_path

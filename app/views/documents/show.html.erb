@@ -3,5 +3,5 @@
   <%= link_to "All invoices", documents_path, class: "link link-hover" %>
 </div>
 
-<%= turbo_stream_from @document %>
+<%= turbo_stream_from @document, channel: DocumentUpdatesChannel %>
 <%= render "document", document: @document, candidates: @candidates %>

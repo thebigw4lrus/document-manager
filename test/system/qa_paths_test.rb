@@ -239,6 +239,20 @@ class QaPathsTest < ApplicationSystemTestCase
     assert_wallet
   end
 
+  test "a short payment replaces the open invoice when the result arrives first" do
+    sign_up
+    upload "14-granite-works.pdf"
+    assert_sentence :payable
+
+    click_button "Pay"
+    assert_sentence :paying
+    perform_enqueued_jobs
+
+    assert_text Qa::SENTENCES.fetch(:wallet_short)
+    assert_sentence :payable
+    assert_button "Pay"
+  end
+
   test "paying more than the wallet holds leaves the invoice payable" do
     sign_up
     upload "14-granite-works.pdf"

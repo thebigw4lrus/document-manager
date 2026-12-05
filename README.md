@@ -89,7 +89,7 @@ Sentences on the invoice page:
 | This file needs a kind, an amount, and a date. | The file was unreadable, or the currency is not EUR. |
 | Payment is in progress. | The payments worker has the invoice. |
 | Closed. This file is not an invoice. | Closed from the kind screen. |
-| The wallet does not cover this invoice. Nothing was paid. | Payable, after Pay, when the balance is too small. Pay stays available. |
+| The wallet does not cover this invoice. Nothing was paid. | Payable, after Pay, when the balance is too small. The open invoice changes to this sentence on its own. Pay stays available. |
 
 Back on an invoice returns to Transactions when the invoice was opened from that list, and to Invoices otherwise. The invoice page also keeps All invoices. Sign-up and password reset go back to Sign in.
 

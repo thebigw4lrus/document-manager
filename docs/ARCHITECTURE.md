@@ -211,7 +211,7 @@ The screens are sign-up, login, log off, the document list, the transaction list
 
 Sign-up, password reset, and the document page offer Back. Back is not the strong control. On the document page, Back returns to Transactions or Invoices, whichever opened the invoice, and otherwise to Invoices. Sign-up and password reset return to login. Login offers Back only when another page in the app opened it.
 
-When a job changes the pipeline state, the document page replaces that part in place. It does not poll Ledger or Payments. `pay` returns while the document is `paying`. The page updates again when the job sets `matched` or `payable`.
+When a job changes the pipeline state, the document page replaces that part in place. It does not poll Ledger or Payments. `pay` returns while the document is `paying`. The page updates again when the job sets `matched` or `payable`. If that job finishes before the page is listening, the page receives the same replacement when it connects.
 
 The interface should feel modern and fluent:
 
