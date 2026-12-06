@@ -113,3 +113,15 @@ flowchart TB
 Each client is already the contract a future service would keep. Replacing the reader, extracting the ledger, or pointing payments at a real provider leaves the wallet rules and the pipeline in place. When a context leaves the process, the payment job becomes a saga with one topic per step: identify, match, debit, send, settle, refund. Payment consumers are partitioned by document, so one in-flight payment blocks only that invoice. A further domain arrives as another schema and another client, staffed by the people who join to own it.
 
 QA accounts, the sample invoices, and how to run the suite are in [docs/QA.md](docs/QA.md). The full design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Guarantees under load and failure
+
+| Non-functional requirement | What we implemented |
+| --- | --- |
+| Do not saturate the workers | A per-customer quota of ten uploads an hour, and a mutex on one capacity row. Intake counts unfinished identification jobs and refuses the upload at four, before the PDF is stored. |
+| Keep money movements consistent | An ACID ledger posting. Debit reserves the cents or refuses when the wallet cannot cover them. Settle writes the outflow once. Refund returns the cents after the third failed send. A finished payment returns its result and writes nothing. |
+| A retry must not do the work twice | The same idempotency key returns the original debit. The same payment attempt returns the original send. |
+| One payment runs once | An advisory lock on the document. A second worker does not enter the sequence. |
+| A crash must not leave a payment unfinished | The invoice state and the job commit in one transaction. Once a minute, a sweep enqueues an invoice that is still paying and has no job waiting. |
+| Identification must not block payments | Two queues and two worker pools. Reading a PDF stays off the worker that moves money. |
+| One movement belongs to one invoice | The ledger locks the candidate rows and a unique `document_id` rejects a second link. |
