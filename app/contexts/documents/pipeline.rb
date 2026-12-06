@@ -27,7 +27,7 @@ module Documents
           next
         end
 
-        document.update!(status: "identifying")
+        document.mark_identifying!
         IdentifyDocumentJob.perform_later(document.id)
         outcome = { status: "identifying", document: document }
       end
@@ -37,17 +37,11 @@ module Documents
     def apply_identification(document, result)
       wallet = @ledger.balance(customer_id: document.customer_id)
       if uncertain?(result, wallet[:currency])
-        document.update!(status: "needs_kind")
+        document.mark_needs_kind!
         return document
       end
 
-      document.update!(
-        kind: result[:kind],
-        amount_cents: result[:amount_cents],
-        currency: result[:currency],
-        invoice_date: result[:invoice_date],
-        status: "matching"
-      )
+      document.record_facts!(kind: result[:kind], amount_cents: result[:amount_cents], currency: result[:currency], invoice_date: result[:invoice_date])
       apply_match(document)
     end
 
@@ -59,19 +53,12 @@ module Documents
 
         wallet = @ledger.balance(customer_id: document.customer_id)
         if currency != wallet[:currency]
-          document.update!(status: "needs_kind", kind: nil, amount_cents: nil, currency: nil, invoice_date: nil, match_transaction_id: nil, wallet_short: false)
+          document.clear_for_kind!
           return { status: "needs_kind", document: document }
         end
 
         @ledger.release(document_id: document.id)
-        document.update!(
-          kind: kind,
-          amount_cents: amount_cents,
-          currency: currency,
-          invoice_date: invoice_date,
-          match_transaction_id: nil,
-          status: "matching"
-        )
+        document.begin_matching!(kind: kind, amount_cents: amount_cents, currency: currency, invoice_date: invoice_date)
         apply_match(document)
       end
       { status: document.reload.status, document: document }
@@ -82,7 +69,7 @@ module Documents
         document.lock!
         return { status: "rejected" } unless document.needs_kind?
 
-        document.update!(status: "closed", wallet_short: false)
+        document.close_file!
       end
       { status: "closed", document: document }
     end
@@ -106,14 +93,7 @@ module Documents
         end
         return { status: "rejected" } unless document.payable? && document.supplier?
 
-        document.update!(
-          status: "paying",
-          idempotency_key: idempotency_key,
-          payment_id: nil,
-          send_attempt: 0,
-          last_send_outcome: nil,
-          wallet_short: false
-        )
+        document.mark_paying!(idempotency_key: idempotency_key)
         PaymentSequenceJob.perform_later(document.id)
       end
       { status: "paying", document: document }
@@ -145,9 +125,9 @@ module Documents
         if result[:transaction_id]
           document.matched_to!(result[:transaction_id])
         elsif document.supplier?
-          document.update!(status: "payable", match_transaction_id: nil, wallet_short: false)
+          document.mark_payable!
         else
-          document.update!(status: "unmatched", match_transaction_id: nil, wallet_short: false)
+          document.mark_unmatched!
         end
         document
       end

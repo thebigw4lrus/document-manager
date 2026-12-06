@@ -24,7 +24,7 @@ module Documents
 
         if attempt >= 3
           @ledger.refund(payment_id: document.payment_id)
-          document.update!(status: "payable", payment_id: nil, idempotency_key: nil, send_attempt: 0, last_send_outcome: nil, wallet_short: false)
+          document.return_to_payable!
           return :payable
         end
 
@@ -44,7 +44,7 @@ module Documents
           idempotency_key: document.idempotency_key
         )
         if result[:status] == "refused"
-          document.update!(status: "payable", idempotency_key: nil, wallet_short: true)
+          document.refuse_for_funds!
           return :payable
         end
 
