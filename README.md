@@ -38,7 +38,7 @@ flowchart LR
   Documents --> Payments
 ```
 
-**Decision.** Five contexts share the process and keep their own tables. Documents is the only orchestrator. Identification, the ledger, and payments meet it through a public client, linked by `customer_id` or a document UUID. A test fails when a controller, a job, or the documents context reaches past that client. Ledger and payments never call each other, so either one can leave the process on its own.
+Five contexts share the process and keep their own tables. Documents is the only orchestrator. Identification, the ledger, and payments meet it through a public client, linked by `customer_id` or a document UUID. A test fails when a controller, a job, or the documents context reaches past that client. Ledger and payments never call each other, so either one can leave the process on its own.
 
 ### The document journey
 
@@ -53,29 +53,21 @@ flowchart LR
   paying --> matched
 ```
 
-**Decision.** Documents owns these state changes. A file that cannot be read waits for a kind, an amount, and a date, or it is closed. Matching asks the ledger for one unlinked transaction on the same day, for the same cents, currency, and direction. One fit is linked. No fit leaves a supplier invoice payable and a client invoice unmatched. Pay moves a payable supplier invoice to paying, then to matched when the payment settles, or back to payable when it is refunded. A kind correction releases the link and matches again. It stops while a payment is in progress, and after a payment has succeeded.
+Documents owns these state changes. A file that cannot be read waits for a kind, an amount, and a date, or it is closed. Matching asks the ledger for one unlinked transaction on the same day, for the same cents, currency, and direction. One fit is linked. No fit leaves a supplier invoice payable and a client invoice unmatched. Pay moves a payable supplier invoice to paying, then to matched when the payment settles, or back to payable when it is refunded. A kind correction releases the link and matches again. It stops while a payment is in progress, and after a payment has succeeded.
 
-### Work splits before the data does
+### Where the work runs
 
 ```mermaid
-flowchart TB
-  Browser --> Web["Web machines"]
-  Web -->|"upload"| Gate{"Queue depth and hourly allowance"}
-  Gate -->|"over the cap"| Refuse["Refuse. The PDF is never stored"]
-  Gate -->|"within the cap"| Save["Store the PDF and enqueue"]
-  Web -->|"pay"| Pay["Mark paying and enqueue, one transaction"]
-  Save --> S3[("Private S3")]
-  Save --> PG[("PostgreSQL")]
-  Pay --> PG
+flowchart LR
+  Web["Web machines"] --> PG[("PostgreSQL")]
   PG --> Ident["Identification pool"]
-  PG --> PayW["Payments pool"]
-  Ident -->|"read the object"| S3
+  PG --> Pay["Payments pool"]
+  Ident --> S3[("Private S3")]
   Ident --> Cable["Solid Cable"]
-  PayW --> Cable
-  Cable -->|"replace the open invoice"| Browser
+  Pay --> Cable
 ```
 
-**Decision.** The web tier is stateless and can add machines. Jobs stay in this PostgreSQL through Solid Queue, so workers scale onto another machine with no second broker. Identification and payments use separate queues and separate pools, so reading a PDF stays off the worker that moves money. Intake locks one capacity row, counts waiting identification jobs, and also locks that customer's hourly allowance. Both checks commit before the PDF exists. Bytes live in a private bucket, keyed by customer. The open page updates through Solid Cable when the job commits, including when the job finished before the browser subscribed.
+The web tier is stateless and can add machines. Jobs stay in this PostgreSQL through Solid Queue, so workers scale onto another machine with no second broker. Identification and payments use separate queues and separate pools, so reading a PDF stays off the worker that moves money. Intake locks one capacity row, counts waiting identification jobs, and also locks that customer's hourly allowance. Both checks commit before the PDF exists. Bytes live in a private bucket, keyed by customer. The open page updates through Solid Cable when the job commits, including when the job finished before the browser subscribed.
 
 ### Money moves as an ACID ledger posting
 
@@ -92,7 +84,7 @@ flowchart TD
   refund --> restored["Payable. Balance restored"]
 ```
 
-**Decision.** Debit, settle, and refund are an ACID ledger posting. One database transaction locks the wallet, appends the entry, and writes the new balance as the previous balance plus that entry, so the journal line and the balance commit together. An amount is integer cents plus an ISO currency. A check constraint rejects a balance below zero. The same idempotency key returns the original debit. The same payment attempt returns the original send. A finished payment returns its result and writes nothing, so a retry is safe. The claim stops a second run. If the worker stops midway, the next run continues from the stored attempt, and a sweep enqueues that run only when the payments queue has none for this invoice.
+Debit, settle, and refund are an ACID ledger posting. One database transaction locks the wallet, appends the entry, and writes the new balance as the previous balance plus that entry, so the journal line and the balance commit together. An amount is integer cents plus an ISO currency. A check constraint rejects a balance below zero. The same idempotency key returns the original debit. The same payment attempt returns the original send. A finished payment returns its result and writes nothing, so a retry is safe. The claim stops a second run. If the worker stops midway, the next run continues from the stored attempt, and a sweep enqueues that run only when the payments queue has none for this invoice.
 
 ### A new domain attaches at the same seam
 
@@ -115,6 +107,6 @@ flowchart TB
   PC ==> D2
 ```
 
-**Decision.** Each client is already the contract a future service would keep. Replacing the reader, extracting the ledger, or pointing payments at a real provider leaves the wallet rules and the pipeline in place. When a context leaves the process, the payment job becomes a saga with one topic per step: identify, match, debit, send, settle, refund. Payment consumers are partitioned by document, so one in-flight payment blocks only that invoice. A further domain arrives as another schema and another client, staffed by the people who join to own it.
+Each client is already the contract a future service would keep. Replacing the reader, extracting the ledger, or pointing payments at a real provider leaves the wallet rules and the pipeline in place. When a context leaves the process, the payment job becomes a saga with one topic per step: identify, match, debit, send, settle, refund. Payment consumers are partitioned by document, so one in-flight payment blocks only that invoice. A further domain arrives as another schema and another client, staffed by the people who join to own it.
 
 QA accounts, the sample invoices, and how to run the suite are in [docs/QA.md](docs/QA.md). The full design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
