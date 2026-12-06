@@ -63,11 +63,11 @@ flowchart LR
   PG --> Ident["Identification pool"]
   PG --> Pay["Payments pool"]
   Ident --> S3[("Private S3")]
-  Ident --> Cable["Solid Cable"]
+  Ident --> Cable["Websocket"]
   Pay --> Cable
 ```
 
-The web tier is stateless and can add machines. Jobs stay in this PostgreSQL through Solid Queue, so workers scale onto another machine with no second broker. Identification and payments use separate queues and separate pools, so reading a PDF stays off the worker that moves money. Intake locks one capacity row, counts waiting identification jobs, and also locks that customer's hourly allowance. Both checks commit before the PDF exists. Bytes live in a private bucket, keyed by customer. The open page updates through Solid Cable when the job commits, including when the job finished before the browser subscribed.
+The web tier is stateless and can add machines. Jobs stay in this PostgreSQL through Solid Queue, so workers scale onto another machine with no second broker. Identification and payments use separate queues and separate pools, so reading a PDF stays off the worker that moves money. Intake locks one capacity row, counts waiting identification jobs, and also locks that customer's hourly allowance. Both checks commit before the PDF exists. Bytes live in a private bucket, keyed by customer. The open page updates through Websocket when the job commits, including when the job finished before the browser subscribed.
 
 ### Money moves as an ACID ledger posting
 
