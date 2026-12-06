@@ -96,6 +96,10 @@ flowchart TB
     D --> LC["Ledger client, matching included"]
     D --> PC["Payments client"]
   end
+```
+
+```mermaid
+flowchart TB
   subgraph later ["As the team grows"]
     D2["Documents stays the orchestrator"]
     D2 -->|"identification topics"| IS["Identification service, including OCR"]
@@ -104,7 +108,6 @@ flowchart TB
     D2 -.-> EX["Expenses, new schema and client"]
     D2 -.-> TX["Tax, new schema and client"]
   end
-  PC ==> D2
 ```
 
 Each client is already the contract a future service would keep. Replacing the reader, extracting the ledger, or pointing payments at a real provider leaves the wallet rules and the pipeline in place. When a context leaves the process, the payment job becomes a saga with one topic per step: identify, match, debit, send, settle, refund. Payment consumers are partitioned by document, so one in-flight payment blocks only that invoice. A further domain arrives as another schema and another client, staffed by the people who join to own it.
