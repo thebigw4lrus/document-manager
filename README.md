@@ -40,27 +40,20 @@ flowchart LR
 
 **Decision.** Five contexts share the process and keep their own tables. Documents is the only orchestrator. Identification, the ledger, and payments meet it through a public client, linked by `customer_id` or a document UUID. A test fails when a controller, a job, or the documents context reaches past that client. Ledger and payments never call each other, so either one can leave the process on its own.
 
-### The invoice has one owner for its state
+### The document journey
+
+The pipeline moves one invoice through a few states.
 
 ```mermaid
-flowchart TD
-  upload["Upload accepted"] --> identifying["Identifying"]
-  identifying -->|"kind, amount, currency, date"| matching["Matching"]
-  identifying -->|"unreadable, or another currency"| needs["Needs a kind"]
-  needs -->|"facts entered"| matching
-  needs -->|"not an invoice"| closed["Closed"]
-  matching -->|"one transaction"| matched["Matched"]
-  matching -->|"supplier, no fit"| payable["Payable"]
-  matching -->|"client, no fit"| unmatched["Unmatched"]
-  payable -->|"Pay"| paying["Paying"]
-  paying -->|"settled"| matched
-  paying -->|"refunded"| payable
-  matched -.->|"kind corrected"| matching
-  unmatched -.->|"link, or kind corrected"| matching
-  payable -.->|"kind corrected"| matching
+flowchart LR
+  upload["Upload"] --> identifying["Identifying"]
+  identifying --> matching["Matching"]
+  matching --> matched["Matched"]
+  matching --> paying["Paying"]
+  paying --> matched
 ```
 
-**Decision.** Documents owns the pipeline. The ledger owns the match rule: same wallet, same day, same cents, same currency, same direction, and still unlinked. One fit is linked under a row lock. Several fits wait for a choice. Kind correction releases the link and matches again. It stops while a payment is in progress, and after a payment has succeeded.
+**Decision.** Documents owns these state changes. A file that cannot be read waits for a kind, an amount, and a date, or it is closed. Matching asks the ledger for one unlinked transaction on the same day, for the same cents, currency, and direction. One fit is linked. No fit leaves a supplier invoice payable and a client invoice unmatched. Pay moves a payable supplier invoice to paying, then to matched when the payment settles, or back to payable when it is refunded. A kind correction releases the link and matches again. It stops while a payment is in progress, and after a payment has succeeded.
 
 ### Work splits before the data does
 
