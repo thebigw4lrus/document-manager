@@ -10,29 +10,22 @@ The agent handles language, strategy, and conversation.
 LLM proposes and converses.  
 Tools decide what is allowed.
 
-## Domain Integration
-Builds on existing invoice management models (Invoice, Supplier, etc.).
+## Boundaries
+Two contexts sit beside the invoice workflow. The activity, the lanes, and the path to approved or rejected are in [negotiation-llm-architecture.md](negotiation-llm-architecture.md).
 
-### New / Extended Models
-- **Negotiation**
-  - belongs_to :invoice
-  - belongs_to :supplier
-  - belongs_to :chat (RubyLLM Chat)
-  - status (AASM recommended): draft, offer_sent, counter_received, agreed, rejected, escalated
-  - proposed_discount_pct, proposed_payment_date
-  - final_terms (jsonb)
-  - requires_human_approval (boolean)
-  - timestamps + audit fields
+- **Negotiations** owns the deal: the offer, the turns, the outcome, and whether a person must approve.
+- **Agents** owns the model call. Negotiations asks for words through `Agents::Client`. RubyLLM stays behind that client.
+- **Documents** starts Negotiate on a payable supplier invoice and does not own the talk.
+- **Ledger** answers whether the wallet covers the offer. The dialogue does not debit it.
 
-- Link existing Invoice and Supplier as needed (has_many :negotiations)
+A context crosses one of these boundaries only through the public client. The link is a UUID.
 
-## Agent
-**NegotiationAgent** (RubyLLM)
-
-- Low temperature (≈ 0.3)
-- System instructions focused on professional, win-win negotiation within policy
-- Tools listed below
-- Persisted via RubyLLM Chat / Message for full audit trail
+## Dialogue
+- One open dialogue for a payable supplier invoice (`Documents::Document`).
+- `negotiations.turns` stores every buyer line, supplier line, and Record line.
+- Status: `running`, `agreed`, `rejected`, `escalated`, `failed`.
+- `terms` (jsonb) holds the offer Ruby accepted. `requires_human_approval` marks a deal a person must decide.
+- No RubyLLM chat association. A chat is one model call inside Agents, not the record of the deal.
 
 ## Tools (must enforce business rules)
 | Tool | Responsibility |
@@ -40,7 +33,7 @@ Builds on existing invoice management models (Invoice, Supplier, etc.).
 | GetInvoiceDetailsTool | Load invoice + supplier context |
 | CalculateAcceptableDiscountTool | Pure Ruby: max discount based on days early, cost of capital, policy |
 | CheckCashAvailabilityTool | Check treasury / cash position limits |
-| ProposeEarlyPaymentOfferTool | Create Negotiation record, validate, send offer (email) |
+| ProposeEarlyPaymentOfferTool | Create the dialogue, validate the offer, and log it in the turns table |
 | AcceptCounterOfferTool | Accept supplier counter if within limits |
 | RejectOfferTool | Politely reject |
 | EscalateToHumanTool | Flag for human approval (high value, first deal, out of policy) |
@@ -48,20 +41,10 @@ Builds on existing invoice management models (Invoice, Supplier, etc.).
 Never let the LLM invent or commit to numbers without going through these tools.
 
 ## Communication
-- Primary: Email (Action Mailbox inbound + ActionMailer outbound)
-- Later options: supplier portal or API for high-volume partners
-- Supplier replies resume the same Negotiation / Chat
+There is no email. On Negotiate, a buyer model and a supplier model talk in real time on the invoice page. Each response is inserted into `negotiations.turns` as it is produced, and the page shows that row immediately. Ruby checks every accept, counter, and reject before the dialogue moves on.
 
 ## Flow
-1. Invoice approved and eligible → job starts NegotiationAgent
-2. Agent analyzes via tools and decides whether to open negotiation
-3. ProposeEarlyPaymentOfferTool creates record + sends email
-4. Supplier reply arrives → process and resume agent turn
-5. Agent counters, accepts, or escalates (always via tools)
-6. On agreement:
-   - Within auto-approval limits → mark agreed, create early payment instruction
-   - Above thresholds → requires_human_approval = true, notify human
-7. Full history persisted for audit
+The activity diagram in the LLM document is the source for this path. In short: Negotiate sets the early-payment offer, the wallet must cover it, the two models speak, and Negotiations approves or rejects. A first deal, or a deal over the configured amount, stops for a person before it can be approved. The turns table is the whole conversation.
 
 ## Human-in-the-Loop
 Required when:
@@ -74,16 +57,16 @@ Required when:
 - Prefer small, focused changes that do not break existing invoice management
 - Use existing codebase style and patterns
 - Full conversation + tool call history must be auditable
-- Prefer AASM (or equivalent) for Negotiation status
+- Dialogue status stays `running`, `agreed`, `rejected`, `escalated`, or `failed`
 - Do not commit secrets or hardcode policy numbers (use settings / config)
 
 ## Suggested Starting Scaffold
-1. Negotiation model + migration + basic AASM
-2. RubyLLM install / Chat linkage
-3. NegotiationAgent skeleton
+1. Dialogue, turns, and status
+2. `Agents::Client`, with RubyLLM behind it
+3. Negotiation runner that asks that client for words
 4. CalculateAcceptableDiscountTool + ProposeEarlyPaymentOfferTool
 5. Minimal job to start a negotiation on an approved invoice
-6. Basic mailer for outbound offer
+6. Negotiate on the invoice page, with each response logged in the turns table
 
 ## Evaluation Metrics (later)
 - Acceptance rate
